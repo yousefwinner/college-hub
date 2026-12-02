@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مجتمع الكلية</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--c:#2f6fed;--bg:#f4f6fb;--t:#1c2333;--m:#6b7488}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--t)}
+header{background:#fff;box-shadow:0 1px 6px #0001;position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px}
+header b{font-size:18px;color:var(--c);margin-inline-end:auto}
+nav a,button,.btn{cursor:pointer;border:0;background:var(--c);color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;text-decoration:none;font-family:inherit}
+nav a{background:#e8eefc;color:var(--c)}nav a.on{background:var(--c);color:#fff}
+button.g{background:#e8eefc;color:var(--c)}button.r{background:#d93a3a}button.s{padding:4px 10px;font-size:12px}
+main{max-width:860px;margin:0 auto;padding:14px}
+.card{background:#fff;border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 1px 4px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.grid a{background:#fff;border-radius:14px;padding:22px 10px;text-align:center;font-weight:700;color:var(--t);text-decoration:none;box-shadow:0 1px 4px #0001}
+input,textarea,select{width:100%;padding:10px;margin:5px 0;border:1px solid #d5dbe8;border-radius:10px;font:inherit;background:#fff}
+.m{color:var(--m);font-size:13px}.tag{background:#e8eefc;color:var(--c);border-radius:8px;padding:2px 8px;font-size:12px}
+.pend{background:#fff3d6;color:#8a6100}
+img.a,video.a{max-width:100%;border-radius:10px;margin:6px 0}audio{width:100%}
+.bell{position:relative}.bell i{position:absolute;top:-4px;left:-4px;background:#d93a3a;color:#fff;border-radius:50%;font-size:11px;padding:1px 6px;font-style:normal}
+.err{color:#d93a3a}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style></head><body>
+<div id="app"></div>
+<script>
+// ===== CONFIG: filled after the Supabase project is created =====
+const SUPABASE_URL = "https://eqccpuiyzvkodoktzepo.supabase.co", SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVxY2NwdWl5enZrb2Rva3R6ZXBvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxOTUzMjcsImV4cCI6MjExMTc3MTMyN30.0IzVCDQ9QSP3DpQepDRWVbVxAvbNtGVGdgLJCRHnUyQ";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const emailOf = id => id.trim().toLowerCase().replace(/[^a-z0-9]/g,'') + '@students.college.app';
+const YEARS = [1,2,3,4,5], YN = {1:'الفرقة الأولى',2:'الفرقة الثانية',3:'الفرقة الثالثة',4:'الفرقة الرابعة',5:'الفرقة الخامسة'};
+let me = null, notifs = [];
+
+async function boot(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ return authView(); }
+  const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
+  if(!data){ await sb.auth.signOut(); return authView('الحساب ده اتمسح.'); }
+  me = data; await loadNotifs();
+  sb.channel('n').on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+me.id},p=>{
+    notifs.unshift(p.new); drawBell(); if(window.Notification && Notification.permission==='granted') new Notification('مجتمع الكلية',{body:p.new.text}); }).subscribe();
+  if(window.Notification && Notification.permission==='default') Notification.requestPermission();
+  window.addEventListener('hashchange', route); route();
+}
+async function loadNotifs(){ const {data}=await sb.from('notifications').select('*').order('created_at',{ascending:false}).limit(50); notifs=data||[]; }
+function drawBell(){ const n=notifs.filter(x=>!x.read).length; const b=$('#bell'); if(b) b.innerHTML='🔔'+(n?`<i>${n}</i>`:''); }
+
+// ---------- auth ----------
+function authView(msg='', mode='login'){
+  const su = mode==='signup';
+  app.innerHTML = `<main><div class="card"><h2>${su?'إنشاء حساب':'تسجيل الدخول'}</h2>
+  ${su?'<input id="nm" placeholder="الاسم">':''}
+  <input id="sid" placeholder="ID الجامعة" inputmode="numeric">
+  <input id="pw" type="password" placeholder="الباسورد (6 حروف على الأقل)">
+  ${su?'<input id="ph" placeholder="رقم التليفون" inputmode="tel"><input id="code" placeholder="كود المسؤول (لو معاك، وإلا سيبه فاضي)">':''}
+  <p class="err" id="er">${esc(msg)}</p>
+  <button id="go">${su?'إنشاء الحساب':'دخول'}</button>
+  <button class="g" id="sw">${su?'عندي حساب':'حساب جديد'}</button></div></main>`;
+  $('#sw').onclick = () => authView('', su?'login':'signup');
+  $('#go').onclick = async () => {
+    const sid=$('#sid').value.trim(), pw=$('#pw').value; const er=m=>$('#er').textContent=m;
+    if(!sid||pw.length<6) return er('اكتب الـ ID وباسورد 6 حروف على الأقل');
+    $('#go').disabled=true;
+    if(su){
+      const nm=$('#nm').value.trim(), ph=$('#ph').value.trim(); if(!nm||!ph){$('#go').disabled=false;return er('كمّل كل البيانات');}
+      const {error}=await sb.auth.signUp({email:emailOf(sid),password:pw,options:{data:{student_id:sid,name:nm,phone:ph,invite_code:$('#code').value.trim()}}});
+      if(error){ $('#go').disabled=false; return er(/already/i.test(error.message)?'الـ ID ده متسجل قبل كده':($('#code').value.trim()?'كود المسؤول غلط أو مستخدم':error.message)); }
+    }
+    const {error}=await sb.auth.signInWithPassword({email:emailOf(sid),password:pw});
+    if(error){ $('#go').disabled=false;
+      const {data:why}=await sb.rpc('removed_reason',{sid});
+      return er(why!==null&&why!==undefined?'الحساب ده اتمسح من المسؤول. السبب: '+why:'الـ ID أو الباسورد غلط'); }
+    location.hash='#/'; boot();
+  };
+}
+
+// ---------- layout ----------
+function shell(inner, active=''){
+  const a=me.role==='admin';
+  app.innerHTML = `<header><b>📚 مجتمع الكلية</b><nav class="row">
+  <a href="#/" class="${active=='home'?'on':''}">السنين</a><a href="#/discuss" class="${active=='discuss'?'on':''}">المناقشات</a>
+  <a href="#/upload" class="${active=='upload'?'on':''}">رفع ملف</a>${a?`<a href="#/admin" class="${active=='admin'?'on':''}">الإدارة</a>`:''}</nav>
+  <button class="g bell" id="bell" onclick="showNotifs()"></button><button class="g s" onclick="sb.auth.signOut().then(()=>location.reload())">خروج</button></header><main>${inner}</main>`;
+  drawBell();
+}
+window.showNotifs = async()=>{ alert(notifs.slice(0,15).map(n=>'• '+n.text).join('\n')||'مفيش اشعارات');
+  const ids=notifs.filter(n=>!n.read).map(n=>n.id); if(ids.length){await sb.from('notifications').update({read:true}).in('id',ids); notifs.forEach(n=>n.read=true); drawBell();} };
+
+async function route(){
+  const [,p,a,b]=location.hash.split('/'); 
+  if(!p) return homeView(); if(p=='year') return yearView(+a); if(p=='subject') return subjectView(+a);
+  if(p=='post') return postView(+a); if(p=='discuss') return discussView(); if(p=='upload') return uploadView(); if(p=='admin') return adminView();
+  homeView();
+}
+function homeView(){ shell(`<h2>اختار السنة</h2><div class="grid">${YEARS.map(y=>`<a href="#/year/${y}">${YN[y]}</a>`).join('')}</div>`,'home'); }
+async function yearView(y){
+  const {data}=await sb.from('subjects').select('*').eq('year',y).order('name');
+  shell(`<h2>${YN[y]}</h2><div class="grid">${(data||[]).map(s=>`<a href="#/subject/${s.id}">${esc(s.name)}</a>`).join('')||'<p class="m">مفيش مواد لسه.</p>'}</div>
+  ${me.role=='admin'?`<div class="card"><b>إضافة مادة</b><input id="sn" placeholder="اسم المادة"><button onclick="addSubject(${y})">إضافة</button></div>`:''}`,'home');
+}
+window.addSubject=async y=>{const n=$('#sn').value.trim(); if(!n)return; await sb.from('subjects').insert({year:y,name:n}); yearView(y);};
+window.delSubject=async(id,y)=>{ if(confirm('مسح المادة هيمسح كل اللي فيها. متأكد؟')){await sb.from('subjects').delete().eq('id',id); location.hash='#/year/'+y;} };
+async function subjectView(id){
+  const {data:s}=await sb.from('subjects').select('*').eq('id',id).single();
+  const {data:ps}=await sb.from('posts').select('*').eq('subject_id',id).order('created_at',{ascending:false});
+  const sum=(ps||[]).filter(p=>p.kind=='summary'), dis=(ps||[]).filter(p=>p.kind=='discussion');
+  shell(`<a href="#/year/${s.year}">← ${YN[s.year]}</a><h2>${esc(s.name)}</h2>
+  ${me.role=='admin'?`<button class="r s" onclick="delSubject(${id},${s.year})">مسح المادة</button>`:''}
+  <h3>📄 الملخصات</h3>${sum.map(postCard).join('')||'<p class="m">مفيش ملخصات.</p>'}
+  <h3>💬 المناقشات</h3>${dis.map(postCard).join('')||'<p class="m">مفيش مناقشات.</p>'}
+  <a class="btn" href="#/upload/${id}" onclick="window._sub=${id}">+ انشر هنا</a>`,'home');
+}
+const postCard=p=>`<div class="card"><a href="#/post/${p.id}" style="text-decoration:none;color:inherit"><b>${esc(p.title)}</b>
+ ${p.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}<div class="m">${esc(p.author_name)} · ${new Date(p.created_at).toLocaleDateString('ar-EG')}</div></a></div>`;
+async function discussView(){
+  const {data:subs}=await sb.from('subjects').select('*').order('year');
+  shell(`<h2>المناقشات</h2><div class="card"><div class="row"><select id="fy" style="flex:1"><option value="">كل السنين</option>${YEARS.map(y=>`<option value="${y}">${YN[y]}</option>`).join('')}</select>
+  <select id="fs" style="flex:1"><option value="">كل المواد</option></select></div>
+  <button onclick="location.hash='#/upload/d'">+ اسأل سؤال</button></div><div id="list"></div>`,'discuss');
+  const fill=()=>{const y=$('#fy').value;$('#fs').innerHTML='<option value="">كل المواد</option>'+(subs||[]).filter(s=>!y||s.year==y).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');};
+  const load=async()=>{let q=sb.from('posts').select('*').eq('kind','discussion').order('created_at',{ascending:false}).limit(100);
+    if($('#fs').value)q=q.eq('subject_id',$('#fs').value);else if($('#fy').value)q=q.eq('year',$('#fy').value);
+    const {data}=await q;$('#list').innerHTML=(data||[]).map(postCard).join('')||'<p class="m">مفيش مناقشات.</p>';};
+  $('#fy').onchange=()=>{fill();load();};$('#fs').onchange=load;fill();load();
+}
+// ---------- files ----------
+async function uploadFiles(fileList){
+  const out=[]; for(const f of fileList){ if(f.size>50*1024*1024) throw new Error('الملف '+f.name+' أكبر من 50 ميجا');
+    const path=me.id+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'-'+f.name.replace(/[^\w.\-]/g,'_');
+    const {error}=await sb.storage.from('files').upload(path,f,{contentType:f.type}); if(error) throw error;
+    out.push({path,name:f.name,type:f.type,url:sb.storage.from('files').getPublicUrl(path).data.publicUrl}); } return out;
+}
+const media=fs=>(fs||[]).map(f=>f.type.startsWith('image/')?`<img class="a" src="${f.url}">`:f.type.startsWith('video/')?`<video class="a" controls src="${f.url}"></video>`:f.type.startsWith('audio/')?`<audio controls src="${f.url}"></audio>`:`<div><a href="${f.url}" target="_blank">📎 ${esc(f.name)}</a></div>`).join('');
+async function uploadView(){
+  const kind=location.hash.split('/')[2]=='d'?'discussion':'summary'; const pre=+location.hash.split('/')[2]||window._sub||'';
+  const {data:subs}=await sb.from('subjects').select('*').order('year');
+  shell(`<h2>${kind=='discussion'?'سؤال جديد':'رفع ملخص'}</h2><div class="card">
+  <select id="kd"><option value="summary">ملخص / ملف</option><option value="discussion">سؤال / مناقشة</option></select>
+  <select id="sj">${(subs||[]).map(s=>`<option value="${s.id}" data-y="${s.year}" ${s.id==pre?'selected':''}>${YN[s.year]} - ${esc(s.name)}</option>`).join('')}</select>
+  <input id="tt" placeholder="العنوان"><textarea id="bd" rows="5" placeholder="الكتابة"></textarea>
+  <input id="fl" type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt">
+  <p class="m">${me.role=='admin'?'':'هيتنشر بعد موافقة مسؤول.'}</p><p class="err" id="er"></p><button id="go">نشر</button></div>`,'upload');
+  $('#kd').value=kind;
+  $('#go').onclick=async()=>{ const t=$('#tt').value.trim(); const sj=$('#sj'); if(!t||!sj.value){$('#er').textContent='اكتب عنوان واختار المادة';return;}
+    $('#go').disabled=true; try{ const files=await uploadFiles($('#fl').files);
+      const {data,error}=await sb.from('posts').insert({kind:$('#kd').value,subject_id:+sj.value,year:+sj.selectedOptions[0].dataset.y,title:t,body:$('#bd').value,files}).select().single(); if(error)throw error;
+      alert(me.role=='admin'?'اتنشر':'اتبعت للمراجعة. هيظهر لما مسؤول يوافق.'); location.hash='#/post/'+data.id;
+    }catch(e){$('#er').textContent=e.message;$('#go').disabled=false;} };
+}
+async function postView(id){
+  const {data:p}=await sb.from('posts').select('*').eq('id',id).single(); if(!p) return shell('<p>مش موجود.</p>');
+  const {data:cs}=await sb.from('comments').select('*').eq('post_id',id).order('created_at');
+  shell(`<a href="#/subject/${p.subject_id}">← المادة</a><div class="card"><h3>${esc(p.title)} ${p.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}</h3>
+  <div class="m">${esc(p.author_name)} · ${p.kind=='summary'?'ملخص':'مناقشة'}</div><p style="white-space:pre-wrap">${esc(p.body)}</p>${media(p.files)}
+  ${(me.id==p.author_id||me.role=='admin')?`<button class="r s" onclick="delRow('posts',${id})">مسح</button>`:''}</div>
+  <h3>التعليقات</h3>${(cs||[]).map(c=>`<div class="card"><b>${esc(c.author_name)}</b> ${c.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}
+   <p style="white-space:pre-wrap">${esc(c.body)}</p>${media(c.files)}${(me.id==c.author_id||me.role=='admin')?`<button class="r s" onclick="delRow('comments',${c.id},${id})">مسح</button>`:''}</div>`).join('')||'<p class="m">مفيش تعليقات.</p>'}
+  ${p.status=='approved'?`<div class="card"><textarea id="cb" rows="3" placeholder="اكتب ردك"></textarea><input id="cf" type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.txt">
+  <p class="err" id="er"></p><button id="cg">رد</button></div>`:''}`);
+  const cg=$('#cg'); if(cg) cg.onclick=async()=>{ if(!$('#cb').value.trim()&&!$('#cf').files.length)return; cg.disabled=true;
+    try{const files=await uploadFiles($('#cf').files); const {error}=await sb.from('comments').insert({post_id:id,body:$('#cb').value,files}); if(error)throw error;
+      if(me.role!='admin')alert('التعليق هيظهر بعد موافقة مسؤول.'); postView(id);}catch(e){$('#er').textContent=e.message;cg.disabled=false;} };
+}
+window.delRow=async(t,id,back)=>{ if(!confirm('متأكد؟'))return; await sb.from(t).delete().eq('id',id); if(t=='posts')location.hash='#/discuss'; else postView(back); };
+// ---------- admin ----------
+async function adminView(){
+  if(me.role!='admin') return location.hash='#/';
+  const [{data:pp},{data:cc},{data:us},{data:codes}]=await Promise.all([
+    sb.from('posts').select('*').eq('status','pending').order('created_at'), sb.from('comments').select('*').eq('status','pending').order('created_at'),
+    sb.from('profiles').select('*').order('created_at',{ascending:false}), sb.from('invite_codes').select('*').is('used_by',null)]);
+  shell(`<h2>الإدارة</h2><h3>في انتظار الموافقة (${(pp||[]).length+(cc||[]).length})</h3>
+  ${(pp||[]).map(p=>`<div class="card"><b>${esc(p.title)}</b> <span class="tag">${p.kind=='summary'?'ملخص':'مناقشة'}</span><div class="m">${esc(p.author_name)}</div>
+   <p style="white-space:pre-wrap">${esc(p.body)}</p>${media(p.files)}<div class="row"><button onclick="appr('posts',${p.id})">موافقة</button><button class="r" onclick="rej('posts',${p.id})">رفض ومسح</button></div></div>`).join('')}
+  ${(cc||[]).map(c=>`<div class="card"><span class="tag">تعليق</span> <b>${esc(c.author_name)}</b><p style="white-space:pre-wrap">${esc(c.body)}</p>${media(c.files)}
+   <div class="row"><button onclick="appr('comments',${c.id})">موافقة</button><button class="r" onclick="rej('comments',${c.id})">رفض ومسح</button></div></div>`).join('')}
+  ${(pp||[]).length+(cc||[]).length?'':'<p class="m">مفيش حاجة مستنية.</p>'}
+  <h3>كود مسؤول جديد</h3><div class="card"><button onclick="mkCode()">اعمل كود</button><div id="cd" style="font-size:22px;font-weight:700;margin:8px 0"></div>
+  <p class="m">الكود بيشتغل مرة واحدة وبيتقفل لما حد يستخدمه. أكواد لسه ما استخدمتش: ${(codes||[]).length}</p></div>
+  <h3>الحسابات</h3>${(us||[]).map(u=>`<div class="card row"><div style="flex:1"><b>${esc(u.name)}</b> ${u.role=='admin'?'<span class="tag">مسؤول</span>':''}<div class="m">ID: ${esc(u.student_id)} · ${esc(u.phone)}</div></div>
+   ${u.id!=me.id?`<button class="r s" onclick="rmUser('${u.id}','${esc(u.name)}')">مسح الحساب</button>`:''}</div>`).join('')}`,'admin');
+}
+window.appr=async(t,id)=>{await sb.from(t).update({status:'approved'}).eq('id',id);adminView();};
+window.rej=async(t,id)=>{if(confirm('رفض ومسح؟')){await sb.from(t).delete().eq('id',id);adminView();}};
+window.mkCode=async()=>{const {data,error}=await sb.rpc('new_invite_code');$('#cd').textContent=error?error.message:data;};
+window.rmUser=async(id,n)=>{const why=prompt('سبب مسح حساب '+n+' (هيظهر له):'); if(why===null)return; if(!why.trim())return alert('لازم تكتب سبب');
+  const {error}=await sb.rpc('remove_user',{uid:id,why:why.trim()}); if(error)alert(error.message); adminView();};
+boot();
+</script></body></html>
