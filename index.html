@@ -103,8 +103,13 @@ function shell(inner, active=''){
   <button onclick="sb.auth.signOut().then(()=>location.reload())">🚪 تسجيل خروج</button></div></div></header><main>${inner}</main>`;
   drawBell();
 }
-window.showNotifs = async()=>{ alert(notifs.slice(0,15).map(n=>'• '+n.text).join('\n')||'مفيش اشعارات');
-  const ids=notifs.filter(n=>!n.read).map(n=>n.id); if(ids.length){await sb.from('notifications').update({read:true}).in('id',ids); notifs.forEach(n=>n.read=true); drawBell();} };
+window.showNotifs = async()=>{
+  let o=$('#np_ov'); if(!o){o=document.createElement('div');o.id='np_ov';o.style.cssText='position:fixed;inset:0;background:#000b;z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px';document.body.appendChild(o);}
+  const draw=()=>{ o.innerHTML=`<div class="card" style="max-width:480px;width:100%;max-height:75vh;overflow:auto"><div class="row"><b style="flex:1">الإشعارات</b>${notifs.length?'<button class="r s" id="nclr">مسح الكل</button>':''}<button class="g s" id="ncls">إغلاق</button></div>
+   ${notifs.map(n=>`<div class="row" style="border-top:1px solid var(--line);padding:8px 0"><div style="flex:1">${n.read?'':'● '}${esc(n.text)}</div><button class="r s" data-d="${n.id}">✕</button></div>`).join('')||'<p class="m">مفيش اشعارات</p>'}</div>`;
+   $('#ncls').onclick=()=>o.remove(); const c=$('#nclr'); if(c)c.onclick=async()=>{await sb.from('notifications').delete().in('id',notifs.map(n=>n.id)); notifs=[]; drawBell(); draw();};
+   o.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const id=+b.dataset.d; await sb.from('notifications').delete().eq('id',id); notifs=notifs.filter(n=>n.id!==id); drawBell(); draw();}); };
+  draw(); const ids=notifs.filter(n=>!n.read).map(n=>n.id); if(ids.length){await sb.from('notifications').update({read:true}).in('id',ids); notifs.forEach(n=>n.read=true); drawBell();} };
 
 async function route(){
   const [,p,a,b]=location.hash.split('/'); 
@@ -195,7 +200,7 @@ async function adminView(){
   ${(cc||[]).map(c=>`<div class="card"><span class="tag">تعليق</span> <b>${esc(c.author_name)}</b><p style="white-space:pre-wrap">${esc(c.body)}</p>${media(c.files)}
    <div class="row"><button onclick="appr('comments',${c.id})">موافقة</button><button class="r" onclick="rej('comments',${c.id})">رفض ومسح</button></div></div>`).join('')}
   ${(pp||[]).length+(cc||[]).length?'':'<p class="m">مفيش حاجة مستنية.</p>'}
-  ${(rr||[]).length?`<h3>طلبات نسيان الباسورد (${rr.length})</h3>${rr.map(r=>{const u=(us||[]).find(x=>x.student_id==r.student_id);return `<div class="card row"><div style="flex:1"><b>${esc(r.name)}</b><div class="m">ID: ${esc(r.student_id)} · ${esc(r.phone)}</div></div>${u?`<button onclick="setPw('${u.id}','${esc(u.name)}')">باسورد مؤقت</button>`:''}</div>`}).join('')}`:''}
+  ${(rr||[]).length?`<h3>طلبات نسيان الباسورد (${rr.length})</h3>${rr.map(r=>{const u=(us||[]).find(x=>x.student_id==r.student_id);return `<div class="card row"><div style="flex:1"><b>${esc(r.name)}</b><div class="m">ID: ${esc(r.student_id)} · ${esc(r.phone)}</div></div>${u?`<button onclick="setPw('${u.id}','${esc(u.name)}')">باسورد مؤقت</button>`:''}<button class=\"r s\" onclick=\"dismissReq(${r.id})\">تجاهل</button></div>`}).join('')}`:''}
   <h3>كود مسؤول جديد</h3><div class="card"><button onclick="mkCode()">اعمل كود</button><div id="cd" style="font-size:22px;font-weight:700;margin:8px 0"></div>
   <p class="m">الكود بيشتغل مرة واحدة وبيتقفل لما حد يستخدمه. أكواد لسه ما استخدمتش: ${(codes||[]).length}</p></div>
   <h3>الحسابات</h3>${(us||[]).map(u=>`<div class="card row"><div style="flex:1"><b>${esc(u.name)}</b> ${u.role=='admin'?'<span class="tag">مسؤول</span>':''}<div class="m">ID: ${esc(u.student_id)} · ${esc(u.phone)}</div></div>
@@ -204,6 +209,7 @@ async function adminView(){
 window.appr=async(t,id)=>{await sb.from(t).update({status:'approved'}).eq('id',id);adminView();};
 window.rej=async(t,id)=>{if(confirm('رفض ومسح؟')){await sb.from(t).delete().eq('id',id);adminView();}};
 window.mkCode=async()=>{const {data,error}=await sb.rpc('new_invite_code');$('#cd').textContent=error?error.message:data;};
+window.dismissReq=async id=>{await sb.from('reset_requests').delete().eq('id',id); adminView();};
 window.setPw=async(id,n)=>{ if(!confirm('تعمل باسورد مؤقت لـ '+n+'؟ الباسورد القديم هيتلغي.'))return; const a='abcdefghjkmnpqrstuvwxyz23456789',b=crypto.getRandomValues(new Uint8Array(8)); const pw=[...b].map(x=>a[x%a.length]).join('');
   const {error}=await sb.rpc('admin_set_password',{uid:id,pw}); if(error)return alert(error.message); prompt('الباسورد المؤقت لـ '+n+' (ابعته له، وهيتطلب منه يغيره أول دخول):',pw); adminView(); };
 window.rmUser=async(id,n)=>{const why=prompt('سبب مسح حساب '+n+' (هيظهر له):'); if(why===null)return; if(!why.trim())return alert('لازم تكتب سبب');
