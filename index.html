@@ -167,7 +167,7 @@ function shell(inner, active=''){
   <div class="tools"><form class="sf" onsubmit="event.preventDefault();location.hash='#/search/'+encodeURIComponent(this.q.value.trim())"><input name="q" placeholder="بحث..."></form>
   <button class="g bell" id="bell" onclick="showNotifs()"></button>
   <div class="menuwrap"><button class="avbtn" id="avb" onclick="togMenu()">${av(me)}</button>
-  <div class="menu" id="menu"><div class="hd"><b>${esc(me.name)}</b><div class="m">${a?'مسؤول':me.is_teacher?'مدرس':'طالب'}</div></div>
+  <div class="menu" id="menu"><div class="hd"><b>${esc(me.name)}</b><div class="m">${a?(me.is_teacher?'مسؤول · مدرس':'مسؤول'):me.is_teacher?'مدرس':'طالب'}</div></div>
   <a href="#/profile" onclick="togMenu()">👤 الملف الشخصي</a><a href="#/settings" onclick="togMenu()">⚙️ حسابي وإعداداتي</a>${a?'<a href="#/admin" onclick="togMenu()">🛡️ الإدارة</a>':''}
   <button onclick="sb.auth.signOut().then(()=>location.reload())">🚪 تسجيل خروج</button></div></div></div></header>
   <div class="layout"><main>${inner}</main><aside class="side">${L('#/','home','الرئيسية')}${L('#/courses','courses','الكورسات')}${L('#/labs','labs','المعامل الافتراضية')}${L('#/discuss','discuss','المناقشات')}${L('#/teachers','teachers','المدرسين')}${L('#/inbox','inbox','الرسائل')}${L('#/progress','progress','تقدمي')}${L('#/settings','settings','حسابي')}</aside></div>`;
@@ -313,8 +313,8 @@ async function adminView(){
   <h3>رابط التبرعات (PayPal.me)</h3><div class="card"><input id="pl" dir="ltr" placeholder="https://paypal.me/yourname"><button onclick="savePl()">حفظ</button><p class="m" id="plm">لازم رابط PayPal.me بتاعك. من غيره زرار التبرع مش بيدفع.</p></div>
   <h3>كود مسؤول جديد</h3><div class="card"><button onclick="mkCode()">اعمل كود</button><div id="cd" style="font-size:22px;font-weight:700;margin:8px 0"></div>
   <p class="m">الكود بيشتغل مرة واحدة وبيتقفل لما حد يستخدمه. أكواد لسه ما استخدمتش: ${(codes||[]).length}</p></div>
-  <h3>الحسابات</h3>${(us||[]).map(u=>`<div class="card row"><div style="flex:1"><b>${esc(u.name)}</b> ${u.role=='admin'?'<span class="tag">مسؤول</span>':u.is_teacher?'<span class="tag">مدرس</span>':''}<div class="m">ID: ${esc(u.student_id)} · ${esc(u.phone)}</div></div>
-   ${u.role!='admin'?`<button class="g s" onclick="setTeacher('${u.id}',${!u.is_teacher})">${u.is_teacher?'إلغاء مدرس':'تعيين مدرس'}</button>`:''}${u.id!=me.id?`<button class="s" onclick="setPw('${u.id}','${esc(u.name)}')">باسورد مؤقت</button><button class="r s" onclick="rmUser('${u.id}','${esc(u.name)}')">مسح الحساب</button>`:''}</div>`).join('')}`,'admin');
+  <h3>الحسابات</h3>${(us||[]).map(u=>`<div class="card row"><div style="flex:1"><b>${esc(u.name)}</b> ${u.role=='admin'?'<span class="tag">مسؤول</span>':''}${u.is_teacher?' <span class="tag">مدرس</span>':''}<div class="m">ID: ${esc(u.student_id)} · ${esc(u.phone)}</div></div>
+   <button class="g s" onclick="setTeacher('${u.id}',${!u.is_teacher})">${u.is_teacher?'إلغاء مدرس':'تعيين مدرس'}</button>${u.id!=me.id?`<button class="s" onclick="setPw('${u.id}','${esc(u.name)}')">باسورد مؤقت</button><button class="r s" onclick="rmUser('${u.id}','${esc(u.name)}')">مسح الحساب</button>`:''}</div>`).join('')}`,'admin');
   sb.from('site_settings').select('*').in('key',['verify_gmail','contact_phone']).then(({data})=>{ const m={}; (data||[]).forEach(x=>m[x.key]=x.value); if($('#vst')){$('#vst').textContent=m.verify_gmail=='on'?'شغال':'مقفول'; $('#cph').value=m.contact_phone||''; $('#vtg').onclick=vtoggle;} });
 }
 window.appr=async(t,id)=>{await sb.from(t).update({status:'approved'}).eq('id',id);adminView();};
@@ -333,7 +333,7 @@ window.rmUser=async(id,n)=>{const why=prompt('سبب مسح حساب '+n+' (هي
 async function profileView(){
   const {data:mine}=await sb.from('posts').select('*').eq('author_id',me.id).order('created_at',{ascending:false}); const st=await getStats();
   shell(`<div class="card" style="text-align:center">${av(me,'big')}<h2>${esc(me.name)}</h2><div class="m">ID: ${esc(me.student_id)} · ${esc(me.phone)}${me.email?' · '+esc(me.email):''}</div>
-  <div class="tag">${me.role=='admin'?'مسؤول':me.is_teacher?'مدرس':'طالب'}</div>${me.study_year?`<div class="m">${YN[me.study_year]}${me.specialty?' · '+esc(me.specialty):''}</div>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<p><a class="btn" href="#/settings">تعديل</a></p></div>
+  <div class="tag">${me.role=='admin'?(me.is_teacher?'مسؤول · مدرس':'مسؤول'):me.is_teacher?'مدرس':'طالب'}</div>${me.study_year?`<div class="m">${YN[me.study_year]}${me.specialty?' · '+esc(me.specialty):''}</div>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<p><a class="btn" href="#/settings">تعديل</a></p></div>
   ${ptsBox(st)}<p><a class="btn o" href="#/progress">تفاصيل تقدمي</a></p><h3>منشوراتي</h3>${(mine||[]).map(postCard).join('')||'<p class="m">لسه ما نشرتش حاجة.</p>'}`,'settings');
 }
 async function progressView(){
