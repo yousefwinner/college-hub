@@ -29,6 +29,14 @@ img.a,video.a{max-width:100%;border-radius:10px;margin:6px 0}audio{width:100%}
 .menu.open{display:block;animation:drop .25s ease}.menu a,.menu button{text-decoration:none;display:block;width:100%;text-align:start;background:none;color:var(--t);border:0;padding:10px 12px;border-radius:8px;font-weight:600}.menu a:hover,.menu button:hover{background:#2a2310;color:var(--g2)}
 .menu .hd{padding:8px 12px;border-bottom:1px solid var(--line);margin-bottom:4px}
 .big{width:96px;height:96px;font-size:36px}
+
+.hero{background:linear-gradient(135deg,#1c1606,#0b0b10 70%);border:1px solid var(--line);border-radius:18px;padding:26px 20px;margin:14px 0}.hero h1{margin:0 0 6px;color:var(--g2);font-size:26px}.hero p{margin:0;color:#c9c2ad}
+.hero.sm{display:flex;align-items:center;gap:14px;padding:16px 20px}.hero.sm h1{margin:0;font-size:22px}
+.sec{margin:18px 0 10px}.subj{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.sc{display:flex;flex-direction:column;gap:6px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;text-decoration:none;color:var(--t);transition:.15s}.sc:hover{border-color:var(--g);transform:translateY(-2px)}.sc b{font-size:17px}
+.ic{display:inline-flex;width:44px;height:44px;border-radius:12px;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--g2),var(--g));color:#111;font-weight:800;font-size:20px}.ic.big{width:52px;height:52px;font-size:24px}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:10px 0 14px;overflow-x:auto}.tab{padding:10px 14px;color:#b9b3a0;text-decoration:none;font-weight:700;white-space:nowrap;border-bottom:3px solid transparent}.tab.on{color:var(--g2);border-bottom-color:var(--g)}
+.appbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.appf{width:100%;height:calc(100vh - 230px);min-height:560px;border:1px solid var(--line);border-radius:14px;background:#fff}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -93,8 +101,8 @@ function authView(msg='', mode='login'){
 function shell(inner, active=''){
   const a=me.role==='admin';
   app.innerHTML = `<header><div class="brand"><img src="${LOGO}"> مجتمع الكلية</div><nav class="row">
-  <a href="#/" class="${active=='home'?'on':''}">السنين</a><a href="#/discuss" class="${active=='discuss'?'on':''}">المناقشات</a>
-  <a href="#/upload" class="${active=='upload'?'on':''}">رفع ملف</a></nav>
+  <a href="#/" class="${active=='home'?'on':''}">المواد</a><a href="#/discuss" class="${active=='discuss'?'on':''}">المناقشات</a>
+  </nav>
   <button class="g bell" id="bell" onclick="showNotifs()"></button>
   <div class="menuwrap"><button class="avbtn" id="avb" onclick="togMenu()">${av(me)}</button>
   <div class="menu" id="menu"><div class="hd"><b>${esc(me.name)}</b><div class="m">${a?'مسؤول':'طالب'}</div></div>
@@ -113,40 +121,46 @@ window.showNotifs = async()=>{
 
 async function route(){
   const [,p,a,b]=location.hash.split('/'); 
-  if(!p) return homeView(); if(p=='year') return yearView(+a); if(p=='subject') return subjectView(+a);
-  if(p=='post') return postView(+a); if(p=='discuss') return discussView(); if(p=='upload') return uploadView(); if(p=='admin') return adminView(); if(p=='profile') return profileView(); if(p=='settings') return settingsView();
+  if(!p) return homeView(); if(p=='subject') return subjectView(+a,b);
+  if(p=='post') return postView(+a); if(p=='discuss') return discussView(); if(p=='upload') return uploadView(a,+b); if(p=='admin') return adminView(); if(p=='profile') return profileView(); if(p=='settings') return settingsView();
   homeView();
 }
-function homeView(){ shell(`<h2>اختار السنة</h2><div class="grid">${YEARS.map(y=>`<a href="#/year/${y}">${YN[y]}</a>`).join('')}</div>`,'home'); }
-async function yearView(y){
-  const {data}=await sb.from('subjects').select('*').eq('year',y).order('name');
-  shell(`<h2>${YN[y]}</h2><div class="grid">${(data||[]).map(s=>`<a href="#/subject/${s.id}">${esc(s.name)}</a>`).join('')||'<p class="m">مفيش مواد لسه.</p>'}</div>
-  ${me.role=='admin'?`<div class="card"><b>إضافة مادة</b><input id="sn" placeholder="اسم المادة"><button onclick="addSubject(${y})">إضافة</button></div>`:''}`,'home');
+async function homeView(){
+  const {data}=await sb.from('subjects').select('*').order('name');
+  const ad=me.role=='admin';
+  shell(`<section class="hero"><h1>أهلًا ${esc((me.name||'').split(' ')[0])}</h1><p>اختار المادة وذاكر: محاضرات، سكاشن بشرحها، معمل افتراضي، ومناقشات مع زمايلك.</p></section>
+  <h2 class="sec">المواد</h2><div class="subj">${(data||[]).map(s=>`<a class="sc" href="#/subject/${s.id}"><span class="ic">${esc((s.name||'?').trim().charAt(0).toUpperCase())}</span><b>${esc(s.name)}</b><span class="m">${s.app_url?'سكاشن + معمل':'محاضرات ومناقشات'}</span></a>`).join('')||'<p class="m">مفيش مواد لسه.'+(ad?' ضيف أول مادة من تحت.':'')+'</p>'}</div>
+  ${ad?`<div class="card"><b>إضافة مادة</b><input id="sn" placeholder="اسم المادة"><button onclick="addSubject()">إضافة</button></div>`:''}`,'home');
 }
-window.addSubject=async y=>{const n=$('#sn').value.trim(); if(!n)return; await sb.from('subjects').insert({year:y,name:n}); yearView(y);};
-window.delSubject=async(id,y)=>{ if(confirm('مسح المادة هيمسح كل اللي فيها. متأكد؟')){await sb.from('subjects').delete().eq('id',id); location.hash='#/year/'+y;} };
-async function subjectView(id){
-  const {data:s}=await sb.from('subjects').select('*').eq('id',id).single();
+window.addSubject=async()=>{const n=$('#sn').value.trim(); if(!n)return; const {error}=await sb.from('subjects').insert({year:1,name:n}); if(error)alert(error.message); homeView();};
+window.delSubject=async(id)=>{ if(confirm('مسح المادة هيمسح كل اللي فيها. متأكد؟')){await sb.from('subjects').delete().eq('id',id); location.hash='#/';} };
+window.setApp=async(id,cur)=>{ const u=prompt('رابط تطبيق السكاشن والمعمل لهذه المادة (سيبه فاضي للمسح):',cur||''); if(u===null)return; const v=u.trim(); if(v&&!/^https:\/\//.test(v))return alert('لازم الرابط يبدأ بـ https://');
+  const {error}=await sb.from('subjects').update({app_url:v||null}).eq('id',id); if(error)alert(error.message); subjectView(id,'app'); };
+async function subjectView(id,tab){
+  tab=tab||'lec';
+  const {data:s}=await sb.from('subjects').select('*').eq('id',id).single(); if(!s) return homeView();
   const {data:ps}=await sb.from('posts').select('*').eq('subject_id',id).order('created_at',{ascending:false});
-  const sum=(ps||[]).filter(p=>p.kind=='summary'), dis=(ps||[]).filter(p=>p.kind=='discussion');
-  shell(`<a href="#/year/${s.year}">← ${YN[s.year]}</a><h2>${esc(s.name)}</h2>
-  ${me.role=='admin'?`<button class="r s" onclick="delSubject(${id},${s.year})">مسح المادة</button>`:''}
-  <h3>📄 الملخصات</h3>${sum.map(postCard).join('')||'<p class="m">مفيش ملخصات.</p>'}
-  <h3>💬 المناقشات</h3>${dis.map(postCard).join('')||'<p class="m">مفيش مناقشات.</p>'}
-  <a class="btn" href="#/upload/${id}" onclick="window._sub=${id}">+ انشر هنا</a>`,'home');
+  const lec=(ps||[]).filter(p=>p.kind=='summary'), dis=(ps||[]).filter(p=>p.kind=='discussion'), ad=me.role=='admin';
+  const tb=(k,t)=>`<a class="tab ${tab==k?'on':''}" href="#/subject/${id}/${k}">${t}</a>`;
+  let body='';
+  if(tab=='app'){ body=s.app_url?`<div class="appbar"><span class="m">السكاشن والمعمل والألعاب</span><a class="btn s" href="${esc(s.app_url)}" target="_blank">فتح في صفحة كاملة</a></div><iframe class="appf" src="${esc(s.app_url)}" allow="fullscreen" allowfullscreen></iframe>`:'<div class="card"><p class="m">السكاشن والمعمل لسه ما اتضافوش للمادة دي.</p></div>';
+    if(ad) body+=`<button class="g s" onclick="setApp(${id},${JSON.stringify(s.app_url||'').replace(/"/g,'&quot;')})">ربط / تغيير تطبيق المادة</button>`; }
+  else if(tab=='disc') body=`<a class="btn" href="#/upload/d/${id}">+ اسأل سؤال</a>`+(dis.map(postCard).join('')||'<p class="m">مفيش مناقشات لسه.</p>');
+  else body=(ad?`<a class="btn" href="#/upload/l/${id}">+ إضافة محاضرة</a>`:'')+(lec.map(postCard).join('')||'<p class="m">مفيش محاضرات لسه.</p>');
+  shell(`<a href="#/">← المواد</a><section class="hero sm"><span class="ic big">${esc((s.name||'?').trim().charAt(0).toUpperCase())}</span><h1>${esc(s.name)}</h1></section>
+  <div class="tabs">${tb('lec','المحاضرات')}${tb('app','السكاشن والمعمل')}${tb('disc','المناقشات')}</div>${body}
+  ${ad?`<p><button class="r s" onclick="delSubject(${id})">مسح المادة</button></p>`:''}`,'home');
 }
 const postCard=p=>`<div class="card"><a href="#/post/${p.id}" style="text-decoration:none;color:inherit"><b>${esc(p.title)}</b>
  ${p.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}<div class="m">${esc(p.author_name)} · ${new Date(p.created_at).toLocaleDateString('ar-EG')}</div></a></div>`;
 async function discussView(){
-  const {data:subs}=await sb.from('subjects').select('*').order('year');
-  shell(`<h2>المناقشات</h2><div class="card"><div class="row"><select id="fy" style="flex:1"><option value="">كل السنين</option>${YEARS.map(y=>`<option value="${y}">${YN[y]}</option>`).join('')}</select>
-  <select id="fs" style="flex:1"><option value="">كل المواد</option></select></div>
-  <button onclick="location.hash='#/upload/d'">+ اسأل سؤال</button></div><div id="list"></div>`,'discuss');
-  const fill=()=>{const y=$('#fy').value;$('#fs').innerHTML='<option value="">كل المواد</option>'+(subs||[]).filter(s=>!y||s.year==y).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');};
+  const {data:subs}=await sb.from('subjects').select('*').order('name');
+  shell(`<h2>المناقشات</h2><div class="card"><select id="fs"><option value="">كل المواد</option>${(subs||[]).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
+  <button onclick="location.hash='#/upload/d/'+($('#fs').value||'')">+ اسأل سؤال</button></div><div id="list"></div>`,'discuss');
   const load=async()=>{let q=sb.from('posts').select('*').eq('kind','discussion').order('created_at',{ascending:false}).limit(100);
-    if($('#fs').value)q=q.eq('subject_id',$('#fs').value);else if($('#fy').value)q=q.eq('year',$('#fy').value);
+    if($('#fs').value)q=q.eq('subject_id',$('#fs').value);
     const {data}=await q;$('#list').innerHTML=(data||[]).map(postCard).join('')||'<p class="m">مفيش مناقشات.</p>';};
-  $('#fy').onchange=()=>{fill();load();};$('#fs').onchange=load;fill();load();
+  $('#fs').onchange=load;load();
 }
 // ---------- files ----------
 async function uploadFiles(fileList){
@@ -156,27 +170,25 @@ async function uploadFiles(fileList){
     out.push({path,name:f.name,type:f.type,url:sb.storage.from('files').getPublicUrl(path).data.publicUrl}); } return out;
 }
 const media=fs=>(fs||[]).map(f=>f.type.startsWith('image/')?`<img class="a" src="${f.url}">`:f.type.startsWith('video/')?`<video class="a" controls src="${f.url}"></video>`:f.type.startsWith('audio/')?`<audio controls src="${f.url}"></audio>`:`<div><a href="${f.url}" target="_blank">📎 ${esc(f.name)}</a></div>`).join('');
-async function uploadView(){
-  const kind=location.hash.split('/')[2]=='d'?'discussion':'summary'; const pre=+location.hash.split('/')[2]||window._sub||'';
-  const {data:subs}=await sb.from('subjects').select('*').order('year');
-  shell(`<h2>${kind=='discussion'?'سؤال جديد':'رفع ملخص'}</h2><div class="card">
-  <select id="kd"><option value="summary">ملخص / ملف</option><option value="discussion">سؤال / مناقشة</option></select>
-  <select id="sj">${(subs||[]).map(s=>`<option value="${s.id}" data-y="${s.year}" ${s.id==pre?'selected':''}>${YN[s.year]} - ${esc(s.name)}</option>`).join('')}</select>
-  <input id="tt" placeholder="العنوان"><textarea id="bd" rows="5" placeholder="الكتابة"></textarea>
+async function uploadView(code,sid){
+  const lecture=code=='l'&&me.role=='admin'; const kind=lecture?'summary':'discussion';
+  const {data:subs}=await sb.from('subjects').select('*').order('name');
+  shell(`<h2>${lecture?'محاضرة جديدة':'سؤال جديد'}</h2><div class="card">
+  <select id="sj">${(subs||[]).map(s=>`<option value="${s.id}" ${s.id==sid?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
+  <input id="tt" placeholder="العنوان"><textarea id="bd" rows="5" placeholder="${lecture?'شرح المحاضرة / روابط':'اكتب سؤالك'}"></textarea>
   <input id="fl" type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt">
-  <p class="m">${me.role=='admin'?'':'هيتنشر بعد موافقة مسؤول.'}</p><p class="err" id="er"></p><button id="go">نشر</button></div>`,'upload');
-  $('#kd').value=kind;
+  <p class="m">${me.role=='admin'?'':'هيتنشر بعد موافقة مسؤول.'}</p><p class="err" id="er"></p><button id="go">نشر</button></div>`,'discuss');
   $('#go').onclick=async()=>{ const t=$('#tt').value.trim(); const sj=$('#sj'); if(!t||!sj.value){$('#er').textContent='اكتب عنوان واختار المادة';return;}
     $('#go').disabled=true; try{ const files=await uploadFiles($('#fl').files);
-      const {data,error}=await sb.from('posts').insert({kind:$('#kd').value,subject_id:+sj.value,year:+sj.selectedOptions[0].dataset.y,title:t,body:$('#bd').value,files}).select().single(); if(error)throw error;
+      const {data,error}=await sb.from('posts').insert({kind,subject_id:+sj.value,year:1,title:t,body:$('#bd').value,files}).select().single(); if(error)throw error;
       alert(me.role=='admin'?'اتنشر':'اتبعت للمراجعة. هيظهر لما مسؤول يوافق.'); location.hash='#/post/'+data.id;
     }catch(e){$('#er').textContent=e.message;$('#go').disabled=false;} };
 }
 async function postView(id){
   const {data:p}=await sb.from('posts').select('*').eq('id',id).single(); if(!p) return shell('<p>مش موجود.</p>');
   const {data:cs}=await sb.from('comments').select('*').eq('post_id',id).order('created_at');
-  shell(`<a href="#/subject/${p.subject_id}">← المادة</a><div class="card"><h3>${esc(p.title)} ${p.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}</h3>
-  <div class="m">${esc(p.author_name)} · ${p.kind=='summary'?'ملخص':'مناقشة'}</div><p style="white-space:pre-wrap">${esc(p.body)}</p>${media(p.files)}
+  shell(`<a href="#/subject/${p.subject_id}/${p.kind=='summary'?'lec':'disc'}">← المادة</a><div class="card"><h3>${esc(p.title)} ${p.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}</h3>
+  <div class="m">${esc(p.author_name)} · ${p.kind=='summary'?'محاضرة':'مناقشة'}</div><p style="white-space:pre-wrap">${esc(p.body)}</p>${media(p.files)}
   ${(me.id==p.author_id||me.role=='admin')?`<button class="r s" onclick="delRow('posts',${id})">مسح</button>`:''}</div>
   <h3>التعليقات</h3>${(cs||[]).map(c=>`<div class="card"><b>${esc(c.author_name)}</b> ${c.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}
    <p style="white-space:pre-wrap">${esc(c.body)}</p>${media(c.files)}${(me.id==c.author_id||me.role=='admin')?`<button class="r s" onclick="delRow('comments',${c.id},${id})">مسح</button>`:''}</div>`).join('')||'<p class="m">مفيش تعليقات.</p>'}
@@ -195,7 +207,7 @@ async function adminView(){
     sb.from('profiles').select('*').order('created_at',{ascending:false}), sb.from('invite_codes').select('*').is('used_by',null)]);
   const {data:rr}=await sb.from('reset_requests').select('*').order('created_at');
   shell(`<h2>الإدارة</h2><h3>في انتظار الموافقة (${(pp||[]).length+(cc||[]).length})</h3>
-  ${(pp||[]).map(p=>`<div class="card"><b>${esc(p.title)}</b> <span class="tag">${p.kind=='summary'?'ملخص':'مناقشة'}</span><div class="m">${esc(p.author_name)}</div>
+  ${(pp||[]).map(p=>`<div class="card"><b>${esc(p.title)}</b> <span class="tag">${p.kind=='summary'?'محاضرة':'مناقشة'}</span><div class="m">${esc(p.author_name)}</div>
    <p style="white-space:pre-wrap">${esc(p.body)}</p>${media(p.files)}<div class="row"><button onclick="appr('posts',${p.id})">موافقة</button><button class="r" onclick="rej('posts',${p.id})">رفض ومسح</button></div></div>`).join('')}
   ${(cc||[]).map(c=>`<div class="card"><span class="tag">تعليق</span> <b>${esc(c.author_name)}</b><p style="white-space:pre-wrap">${esc(c.body)}</p>${media(c.files)}
    <div class="row"><button onclick="appr('comments',${c.id})">موافقة</button><button class="r" onclick="rej('comments',${c.id})">رفض ومسح</button></div></div>`).join('')}
