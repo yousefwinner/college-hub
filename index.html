@@ -102,12 +102,18 @@ function authView(msg='', mode='login'){
   pubShell(`<div class="card" style="max-width:420px;margin:20px auto"><h2>${su?'إنشاء حساب':'تسجيل الدخول'}</h2>
   ${su?'<input id="nm" placeholder="الاسم">':''}
   <input id="sid" placeholder="ID الجامعة" inputmode="numeric">
-  ${su?'<input id="gm" type="email" placeholder="Gmail (مثال: name@gmail.com)" dir="ltr">':''}
+  ${su?'<input id="gm" type="email" placeholder="Gmail (مثال: name@gmail.com)" dir="ltr"><div id="vx"></div>':''}
   <input id="pw" type="password" placeholder="الباسورد (6 حروف على الأقل)">
   ${su?'<input id="ph" placeholder="رقم التليفون" inputmode="tel"><input id="code" placeholder="كود المسؤول (لو معاك، وإلا سيبه فاضي)">':''}
   <p class="err" id="er">${esc(msg)}</p>
   <button id="go">${su?'إنشاء الحساب':'دخول'}</button>
   <button class="g" id="sw">${su?'عندي حساب':'حساب جديد'}</button>${su?'':'<button class="g" id="fg">نسيت الباسورد؟</button>'}</div>`);
+  let VM=false, CP='';
+  if(su){ sb.from('site_settings').select('*').in('key',['verify_gmail','contact_phone']).then(({data})=>{ (data||[]).forEach(x=>{ if(x.key=='verify_gmail')VM=x.value=='on'; if(x.key=='contact_phone')CP=x.value; });
+    if(!VM) return; $('#vx').innerHTML=`<div class="row"><input id="vc" style="flex:1" inputmode="numeric" placeholder="كود التأكيد اللي هيوصلك على Gmail"><button class="g s" id="vs" type="button">ابعت الكود</button></div><p class="m" id="vm">اكتب الـ Gmail وبعدين دوس "ابعت الكود".</p><div id="fb" style="display:none"><p class="err">مش قادرين نبعت الكود على الإيميل دلوقتي.${CP?' كلّم الرقم '+esc(CP)+' وهيديك كود تسجيل.':' كلّم المسؤول وهيديك كود تسجيل.'}</p><input id="sc" placeholder="كود التسجيل من المسؤول"></div>`;
+    $('#vs').onclick=async()=>{ const gm=$('#gm').value.trim().toLowerCase(); if(!/^[^\s@]+@gmail\.com$/.test(gm)) return $('#er').textContent='اكتب Gmail صح الأول'; $('#vs').disabled=true;
+      const {error}=await sb.auth.signInWithOtp({email:gm,options:{shouldCreateUser:true}}); $('#vs').disabled=false;
+      if(error){ $('#fb').style.display='block'; $('#vm').textContent=''; } else { $('#er').textContent=''; $('#vm').textContent='اتبعت كود على '+gm+'. اكتبه فوق (لو ما وصلش دوس تاني بعد دقيقة).'; } }; }); }
   if(!su) $('#fg').onclick=async()=>{ const sid=$('#sid').value.trim(); if(!sid) return $('#er').textContent='اكتب الـ ID الأول وبعدين دوس نسيت الباسورد'; await sb.rpc('request_reset',{sid}); $('#er').style.color='#7ddc8a'; $('#er').textContent='اتبعت طلب للمسؤولين. هيكلموك على رقم التليفون ويدوك باسورد مؤقت، وهتغيره أول ما تدخل.'; };
   $('#sw').onclick = () => { location.hash = su?'#/login':'#/signup'; };
   $('#go').onclick = async () => {
@@ -120,8 +126,13 @@ function authView(msg='', mode='login'){
       if(!nm||!ph||!gm){$('#go').disabled=false;return er('كمّل كل البيانات');}
       if(!/^[^\s@]+@gmail\.com$/.test(gm)){$('#go').disabled=false;return er('اكتب Gmail صح (ينتهي بـ @gmail.com)');}
       if(ph.replace(/\D/g,'').length<8){$('#go').disabled=false;return er('رقم التليفون مش صح');}
-      const {error}=await sb.auth.signUp({email:emailOf(sid),password:pw,options:{data:{student_id:sid,name:nm,phone:ph,gmail:gm,invite_code:$('#code').value.trim()}}});
-      if(error){ $('#go').disabled=false; return er(/already/i.test(error.message)?'الـ ID ده متسجل قبل كده':($('#code').value.trim()?'كود المسؤول غلط أو مستخدم':error.message)); }
+      const meta={student_id:sid,name:nm,phone:ph,gmail:gm,invite_code:$('#code').value.trim()};
+      if(VM&&!meta.invite_code){ const sc=$('#sc')?$('#sc').value.trim():'', vc=$('#vc')?$('#vc').value.trim():'';
+        if(sc) meta.signup_code=sc;
+        else if(vc){ const v=await sb.auth.verifyOtp({email:gm,token:vc,type:'email'}); if(v.error){$('#go').disabled=false;return er('كود الإيميل غلط أو انتهى. ابعت كود جديد.');} await sb.auth.signOut(); }
+        else {$('#go').disabled=false;return er('ابعت كود التأكيد على الـ Gmail واكتبه، أو استخدم كود من المسؤول.');} }
+      const {error}=await sb.auth.signUp({email:emailOf(sid),password:pw,options:{data:meta}});
+      if(error){ $('#go').disabled=false; return er(/already/i.test(error.message)?'الـ ID ده متسجل قبل كده':($('#code').value.trim()?'كود المسؤول غلط أو مستخدم':(VM?'الكود غلط أو مستخدم، أو الـ Gmail ما اتأكدش. جرّب تاني.':error.message))); }
     }
     const {error}=await sb.auth.signInWithPassword({email:emailOf(sid),password:pw});
     if(error){ $('#go').disabled=false;
@@ -279,15 +290,22 @@ async function adminView(){
    <div class="row"><button onclick="appr('comments',${c.id})">موافقة</button><button class="r" onclick="rej('comments',${c.id})">رفض ومسح</button></div></div>`).join('')}
   ${(pp||[]).length+(cc||[]).length?'':'<p class="m">مفيش حاجة مستنية.</p>'}
   ${(rr||[]).length?`<h3>طلبات نسيان الباسورد (${rr.length})</h3>${rr.map(r=>{const u=(us||[]).find(x=>x.student_id==r.student_id);return `<div class="card row"><div style="flex:1"><b>${esc(r.name)}</b><div class="m">ID: ${esc(r.student_id)} · ${esc(r.phone)}</div></div>${u?`<button onclick="setPw('${u.id}','${esc(u.name)}')">باسورد مؤقت</button>`:''}<button class=\"r s\" onclick=\"dismissReq(${r.id})\">تجاهل</button></div>`}).join('')}`:''}
+  <h3>التسجيل والتأكيد</h3><div class="card"><div class="row"><b style="flex:1">تأكيد الـ Gmail بكود: <span id="vst">...</span></b><button class="g s" id="vtg">تبديل</button></div>
+  <input id="cph" dir="ltr" placeholder="رقم التواصل اللي هيظهر للطالب لو الإيميل ما اشتغلش"><button class="s" onclick="saveCp()">حفظ الرقم</button><p class="m" id="cpm"></p>
+  <hr style="border-color:var(--line)"><button onclick="mkSc()">اعمل كود تسجيل لطالب</button><div id="scd" style="font-size:22px;font-weight:700;margin:8px 0"></div><p class="m">الكود بيشتغل مرة واحدة ويدخّل الطالب من غير كود الإيميل.</p></div>
   <h3>رابط التبرعات (PayPal.me)</h3><div class="card"><input id="pl" dir="ltr" placeholder="https://paypal.me/yourname"><button onclick="savePl()">حفظ</button><p class="m" id="plm">لازم رابط PayPal.me بتاعك. من غيره زرار التبرع مش بيدفع.</p></div>
   <h3>كود مسؤول جديد</h3><div class="card"><button onclick="mkCode()">اعمل كود</button><div id="cd" style="font-size:22px;font-weight:700;margin:8px 0"></div>
   <p class="m">الكود بيشتغل مرة واحدة وبيتقفل لما حد يستخدمه. أكواد لسه ما استخدمتش: ${(codes||[]).length}</p></div>
   <h3>الحسابات</h3>${(us||[]).map(u=>`<div class="card row"><div style="flex:1"><b>${esc(u.name)}</b> ${u.role=='admin'?'<span class="tag">مسؤول</span>':u.is_teacher?'<span class="tag">مدرس</span>':''}<div class="m">ID: ${esc(u.student_id)} · ${esc(u.phone)}</div></div>
    ${u.role!='admin'?`<button class="g s" onclick="setTeacher('${u.id}',${!u.is_teacher})">${u.is_teacher?'إلغاء مدرس':'تعيين مدرس'}</button>`:''}${u.id!=me.id?`<button class="s" onclick="setPw('${u.id}','${esc(u.name)}')">باسورد مؤقت</button><button class="r s" onclick="rmUser('${u.id}','${esc(u.name)}')">مسح الحساب</button>`:''}</div>`).join('')}`,'admin');
+  sb.from('site_settings').select('*').in('key',['verify_gmail','contact_phone']).then(({data})=>{ const m={}; (data||[]).forEach(x=>m[x.key]=x.value); if($('#vst')){$('#vst').textContent=m.verify_gmail=='on'?'شغال':'مقفول'; $('#cph').value=m.contact_phone||''; $('#vtg').onclick=vtoggle;} });
 }
 window.appr=async(t,id)=>{await sb.from(t).update({status:'approved'}).eq('id',id);adminView();};
 window.rej=async(t,id)=>{if(confirm('رفض ومسح؟')){await sb.from(t).delete().eq('id',id);adminView();}};
 window.mkCode=async()=>{const {data,error}=await sb.rpc('new_invite_code');$('#cd').textContent=error?error.message:data;};
+window.mkSc=async()=>{const {data,error}=await sb.rpc('new_signup_code'); $('#scd').textContent=error?error.message:data;};
+window.saveCp=async()=>{const v=$('#cph').value.trim(); const {error}=await sb.from('site_settings').upsert({key:'contact_phone',value:v}); $('#cpm').textContent=error?error.message:'اتحفظ ✔';};
+window.vtoggle=async()=>{const {data}=await sb.from('site_settings').select('value').eq('key','verify_gmail').maybeSingle(); const on=data&&data.value=='on'; const {error}=await sb.from('site_settings').upsert({key:'verify_gmail',value:on?'off':'on'}); if(error)alert(error.message); adminView();};
 window.setTeacher=async(id,v)=>{const {error}=await sb.rpc('set_teacher',{uid:id,v}); if(error)alert(error.message); adminView();};
 window.savePl=async()=>{const v=$('#pl').value.trim(); if(!/^https:\/\/(www\.)?paypal\.me\/[A-Za-z0-9._-]+\/?$/.test(v)) return $('#plm').textContent='الرابط لازم يبقى https://paypal.me/اسمك'; const {error}=await sb.from('site_settings').upsert({key:'paypal_link',value:v}); $('#plm').textContent=error?error.message:'اتحفظ ✔';};
 window.dismissReq=async id=>{await sb.from('reset_requests').delete().eq('id',id); adminView();};
