@@ -37,6 +37,21 @@ img.a,video.a{max-width:100%;border-radius:10px;margin:6px 0}audio{width:100%}
 .ic{display:inline-flex;width:44px;height:44px;border-radius:12px;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--g2),var(--g));color:#111;font-weight:800;font-size:20px}.ic.big{width:52px;height:52px;font-size:24px}
 .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:10px 0 14px;overflow-x:auto}.tab{padding:10px 14px;color:#b9b3a0;text-decoration:none;font-weight:700;white-space:nowrap;border-bottom:3px solid transparent}.tab.on{color:var(--g2);border-bottom-color:var(--g)}
 .appbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.appf{width:100%;height:calc(100vh - 230px);min-height:560px;border:1px solid var(--line);border-radius:14px;background:#fff}
+
+header.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.tools{display:flex;gap:8px;align-items:center;justify-self:end}.sf{margin:0}.sf input{width:170px;margin:0;padding:8px 12px;border-radius:20px}
+.btn.donate{background:linear-gradient(135deg,#f5d37a,#c9972a);padding:8px 22px}
+a.btn.o{background:transparent;color:var(--g2);border:1px solid var(--g)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:14px;max-width:1100px;margin:0 auto;padding:0 14px}
+.layout main{max-width:none;margin:0;padding:14px 0}
+.side{padding-top:14px;position:sticky;top:64px;align-self:start;display:flex;flex-direction:column;gap:6px}
+.side a{display:block;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--t);text-decoration:none;font-weight:700}.side a.on,.side a:hover{border-color:var(--g);color:var(--g2)}
+@media(max-width:760px){header.top{grid-template-columns:1fr auto}.tools{grid-column:1/-1;justify-self:stretch}.sf{flex:1}.sf input{width:100%}.layout{grid-template-columns:1fr}.side{order:-1;flex-direction:row;overflow-x:auto;position:static;padding-top:8px}.side a{white-space:nowrap}}
+.feat{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}.feat div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}.feat b{color:var(--g2);display:block;margin-bottom:4px}
+.bar{height:10px;background:#1d1a10;border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--g),var(--g2))}
+.pts{display:flex;gap:12px;flex-wrap:wrap}.pts div{flex:1;min-width:110px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}.pts b{display:block;font-size:24px;color:var(--g2)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.chips button{background:#1d1a10;color:var(--g2);border:1px solid var(--line)}.chips button.on{background:linear-gradient(135deg,var(--g2),var(--g));color:#1a1405}
+.msg{max-width:80%;padding:8px 12px;border-radius:14px;margin:6px 0;white-space:pre-wrap}.msg.me{background:#2a2310;margin-inline-start:auto}.msg.th{background:var(--card);border:1px solid var(--line)}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -54,61 +69,80 @@ window.togMenu=()=>{const b=$('#avb'),m=$('#menu');b.classList.remove('spin');vo
 
 async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
-  if(!session){ return authView(); }
+  if(!session){ me=null; return pubRoute(); }
   const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
   if(!data){ await sb.auth.signOut(); return authView('الحساب ده اتمسح.'); }
   me = data; await loadNotifs();
   sb.channel('n').on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+me.id},p=>{
     notifs.unshift(p.new); drawBell(); if(window.Notification && Notification.permission==='granted') new Notification('مجتمع الكلية',{body:p.new.text}); }).subscribe();
   if(window.Notification && Notification.permission==='default') Notification.requestPermission();
-  window.addEventListener('hashchange', route); if(me.must_change) location.hash='#/settings'; route();
+  if(me.must_change) location.hash='#/settings'; route();
 }
 async function loadNotifs(){ const {data}=await sb.from('notifications').select('*').order('created_at',{ascending:false}).limit(50); notifs=data||[]; }
 function drawBell(){ const n=notifs.filter(x=>!x.read).length; const b=$('#bell'); if(b) b.innerHTML='🔔'+(n?`<i>${n}</i>`:''); }
 
 // ---------- auth ----------
+function pubShell(inner){
+  app.innerHTML=`<header class="top"><div class="brand"><img src="${LOGO}"> مجتمع الكلية</div><a class="btn donate" href="#/donate">تبرع</a>
+  <div class="tools"><a class="btn o" href="#/login">دخول</a><a class="btn" href="#/signup">حساب جديد</a></div></header><main style="max-width:900px;margin:0 auto;padding:14px">${inner}</main>`;
+}
+function pubRoute(){ const h=location.hash; if(h=='#/signup') return authView('','signup'); if(h=='#/login') return authView('','login'); if(h=='#/donate') return donateView(); landingView(); }
+function landingView(){
+  pubShell(`<section class="hero"><h1>مجتمع الكلية</h1><p>مكان واحد للمذاكرة: كورسات بمحاضراتها، معامل افتراضية تجرّب فيها بنفسك، مناقشات مع زمايلك، ومدرسين تقدر تكلمهم.</p>
+  <p style="margin-top:14px"><a class="btn" href="#/signup">ابدأ دلوقتي</a> <a class="btn o" href="#/login">عندي حساب</a></p></section>
+  <h2>الموقع بيعمل إيه؟</h2><div class="feat">
+  <div><b>الكورسات</b>اختار فرقتك وتخصصك وذاكر محاضرات كل مادة.</div>
+  <div><b>المعامل الافتراضية</b>تجارب وألعاب تفاعلية لكل مادة، زي معمل الباكتيريا.</div>
+  <div><b>المناقشات</b>اسأل بالصور والفيديو والملفات، وزمايلك يردوا.</div>
+  <div><b>المدرسين</b>شوف المدرسين المسجلين وابعتلهم رسالة.</div>
+  <div><b>تقدمك ونقاطك</b>كل محاضرة تخلصها بتزوّد نقاطك وتقدمك.</div></div>`);
+}
 function authView(msg='', mode='login'){
   const su = mode==='signup';
-  app.innerHTML = `<main><div class="card"><h2>${su?'إنشاء حساب':'تسجيل الدخول'}</h2>
+  pubShell(`<div class="card" style="max-width:420px;margin:20px auto"><h2>${su?'إنشاء حساب':'تسجيل الدخول'}</h2>
   ${su?'<input id="nm" placeholder="الاسم">':''}
   <input id="sid" placeholder="ID الجامعة" inputmode="numeric">
+  ${su?'<input id="gm" type="email" placeholder="Gmail (مثال: name@gmail.com)" dir="ltr">':''}
   <input id="pw" type="password" placeholder="الباسورد (6 حروف على الأقل)">
   ${su?'<input id="ph" placeholder="رقم التليفون" inputmode="tel"><input id="code" placeholder="كود المسؤول (لو معاك، وإلا سيبه فاضي)">':''}
   <p class="err" id="er">${esc(msg)}</p>
   <button id="go">${su?'إنشاء الحساب':'دخول'}</button>
-  <button class="g" id="sw">${su?'عندي حساب':'حساب جديد'}</button>${su?'':'<button class="g" id="fg">نسيت الباسورد؟</button>'}</div></main>`;
+  <button class="g" id="sw">${su?'عندي حساب':'حساب جديد'}</button>${su?'':'<button class="g" id="fg">نسيت الباسورد؟</button>'}</div>`);
   if(!su) $('#fg').onclick=async()=>{ const sid=$('#sid').value.trim(); if(!sid) return $('#er').textContent='اكتب الـ ID الأول وبعدين دوس نسيت الباسورد'; await sb.rpc('request_reset',{sid}); $('#er').style.color='#7ddc8a'; $('#er').textContent='اتبعت طلب للمسؤولين. هيكلموك على رقم التليفون ويدوك باسورد مؤقت، وهتغيره أول ما تدخل.'; };
-  $('#sw').onclick = () => authView('', su?'login':'signup');
+  $('#sw').onclick = () => { location.hash = su?'#/login':'#/signup'; };
   $('#go').onclick = async () => {
     const sid=$('#sid').value.trim(), pw=$('#pw').value; const er=m=>$('#er').textContent=m;
     if(sid&&emailOf(sid).startsWith('@')) return er('الـ ID لازم يكون فيه أرقام أو حروف إنجليزي');
     if(!sid||pw.length<6) return er('اكتب الـ ID وباسورد 6 حروف على الأقل');
     $('#go').disabled=true;
     if(su){
-      const nm=$('#nm').value.trim(), ph=$('#ph').value.trim(); if(!nm||!ph){$('#go').disabled=false;return er('كمّل كل البيانات');}
-      const {error}=await sb.auth.signUp({email:emailOf(sid),password:pw,options:{data:{student_id:sid,name:nm,phone:ph,invite_code:$('#code').value.trim()}}});
+      const nm=$('#nm').value.trim(), ph=$('#ph').value.trim(), gm=$('#gm').value.trim().toLowerCase();
+      if(!nm||!ph||!gm){$('#go').disabled=false;return er('كمّل كل البيانات');}
+      if(!/^[^\s@]+@gmail\.com$/.test(gm)){$('#go').disabled=false;return er('اكتب Gmail صح (ينتهي بـ @gmail.com)');}
+      if(ph.replace(/\D/g,'').length<8){$('#go').disabled=false;return er('رقم التليفون مش صح');}
+      const {error}=await sb.auth.signUp({email:emailOf(sid),password:pw,options:{data:{student_id:sid,name:nm,phone:ph,gmail:gm,invite_code:$('#code').value.trim()}}});
       if(error){ $('#go').disabled=false; return er(/already/i.test(error.message)?'الـ ID ده متسجل قبل كده':($('#code').value.trim()?'كود المسؤول غلط أو مستخدم':error.message)); }
     }
     const {error}=await sb.auth.signInWithPassword({email:emailOf(sid),password:pw});
     if(error){ $('#go').disabled=false;
       const {data:why}=await sb.rpc('removed_reason',{sid});
       return er(why!==null&&why!==undefined?'الحساب ده اتمسح من المسؤول. السبب: '+why:'الـ ID أو الباسورد غلط. لو نسيت الباسورد دوس "نسيت الباسورد؟"'); }
-    location.hash='#/'; boot();
+    history.replaceState(null,'','#/'); boot();
   };
 }
 
 // ---------- layout ----------
 function shell(inner, active=''){
   const a=me.role==='admin';
-  app.innerHTML = `<header><div class="brand"><img src="${LOGO}"> مجتمع الكلية</div><nav class="row">
-  <a href="#/" class="${active=='home'?'on':''}">المواد</a><a href="#/discuss" class="${active=='discuss'?'on':''}">المناقشات</a>
-  </nav>
+  const L=(h,k,t)=>`<a href="${h}" class="${active==k?'on':''}">${t}</a>`;
+  app.innerHTML = `<header class="top"><div class="brand"><img src="${LOGO}"> مجتمع الكلية</div><a class="btn donate" href="#/donate">تبرع</a>
+  <div class="tools"><form class="sf" onsubmit="event.preventDefault();location.hash='#/search/'+encodeURIComponent(this.q.value.trim())"><input name="q" placeholder="بحث..."></form>
   <button class="g bell" id="bell" onclick="showNotifs()"></button>
   <div class="menuwrap"><button class="avbtn" id="avb" onclick="togMenu()">${av(me)}</button>
-  <div class="menu" id="menu"><div class="hd"><b>${esc(me.name)}</b><div class="m">${a?'مسؤول':'طالب'}</div></div>
-  <a href="#/profile" onclick="togMenu()">👤 الملف الشخصي</a><a href="#/settings" onclick="togMenu()">⚙️ الإعدادات</a>
-  <a href="#/discuss" onclick="togMenu()">💬 المناقشات</a>${a?'<a href="#/admin" onclick="togMenu()">🛡️ الإدارة</a>':''}
-  <button onclick="sb.auth.signOut().then(()=>location.reload())">🚪 تسجيل خروج</button></div></div></header><main>${inner}</main>`;
+  <div class="menu" id="menu"><div class="hd"><b>${esc(me.name)}</b><div class="m">${a?'مسؤول':me.is_teacher?'مدرس':'طالب'}</div></div>
+  <a href="#/profile" onclick="togMenu()">👤 الملف الشخصي</a><a href="#/settings" onclick="togMenu()">⚙️ حسابي وإعداداتي</a>${a?'<a href="#/admin" onclick="togMenu()">🛡️ الإدارة</a>':''}
+  <button onclick="sb.auth.signOut().then(()=>location.reload())">🚪 تسجيل خروج</button></div></div></div></header>
+  <div class="layout"><main>${inner}</main><aside class="side">${L('#/','home','الرئيسية')}${L('#/courses','courses','الكورسات')}${L('#/labs','labs','المعامل الافتراضية')}${L('#/discuss','discuss','المناقشات')}${L('#/teachers','teachers','المدرسين')}${L('#/inbox','inbox','الرسائل')}${L('#/progress','progress','تقدمي')}${L('#/settings','settings','حسابي')}</aside></div>`;
   drawBell();
 }
 window.showNotifs = async()=>{
@@ -120,26 +154,56 @@ window.showNotifs = async()=>{
   draw(); const ids=notifs.filter(n=>!n.read).map(n=>n.id); if(ids.length){await sb.from('notifications').update({read:true}).in('id',ids); notifs.forEach(n=>n.read=true); drawBell();} };
 
 async function route(){
-  const [,p,a,b]=location.hash.split('/'); 
-  if(!p) return homeView(); if(p=='subject') return subjectView(+a,b);
-  if(p=='post') return postView(+a); if(p=='discuss') return discussView(); if(p=='upload') return uploadView(a,+b); if(p=='admin') return adminView(); if(p=='profile') return profileView(); if(p=='settings') return settingsView();
+  const [,p,a,b]=location.hash.split('/');
+  if(!p) return homeView(); if(p=='courses') return coursesView(); if(p=='labs') return labsView(); if(p=='subject') return subjectView(+a,b);
+  if(p=='post') return postView(+a); if(p=='discuss') return discussView(); if(p=='upload') return uploadView(a,+b); if(p=='admin') return adminView();
+  if(p=='profile') return profileView(); if(p=='settings') return settingsView(); if(p=='progress') return progressView(); if(p=='teachers') return teachersView();
+  if(p=='inbox') return inboxView(); if(p=='chat') return chatView(a); if(p=='search') return searchView(decodeURIComponent(a||'')); if(p=='donate') return donateView();
   homeView();
 }
-async function homeView(){
-  const {data}=await sb.from('subjects').select('*').order('name');
-  const ad=me.role=='admin';
-  shell(`<section class="hero"><h1>أهلًا ${esc((me.name||'').split(' ')[0])}</h1><p>اختار المادة وذاكر: محاضرات، سكاشن بشرحها، معمل افتراضي، ومناقشات مع زمايلك.</p></section>
-  <h2 class="sec">المواد</h2><div class="subj">${(data||[]).map(s=>`<a class="sc" href="#/subject/${s.id}"><span class="ic">${esc((s.name||'?').trim().charAt(0).toUpperCase())}</span><b>${esc(s.name)}</b><span class="m">${s.app_url?'سكاشن + معمل':'محاضرات ومناقشات'}</span></a>`).join('')||'<p class="m">مفيش مواد لسه.'+(ad?' ضيف أول مادة من تحت.':'')+'</p>'}</div>
-  ${ad?`<div class="card"><b>إضافة مادة</b><input id="sn" placeholder="اسم المادة"><button onclick="addSubject()">إضافة</button></div>`:''}`,'home');
+async function getStats(){
+  const [lp,po,co,all,subs]=await Promise.all([sb.from('lecture_progress').select('post_id'),sb.from('posts').select('id').eq('author_id',me.id).eq('status','approved'),
+    sb.from('comments').select('id').eq('author_id',me.id).eq('status','approved'),sb.from('posts').select('id,subject_id').eq('kind','summary').eq('status','approved'),sb.from('subjects').select('id,name').order('name')]);
+  const done=new Set((lp.data||[]).map(x=>x.post_id)); const pts=done.size*10+(po.data||[]).length*5+(co.data||[]).length*2;
+  const per=(subs.data||[]).map(sj=>{const l=(all.data||[]).filter(x=>x.subject_id==sj.id); return {id:sj.id,name:sj.name,total:l.length,done:l.filter(x=>done.has(x.id)).length};});
+  return {done,pts,level:Math.floor(pts/50)+1,lecDone:done.size,posts:(po.data||[]).length,comments:(co.data||[]).length,per};
 }
-window.addSubject=async()=>{const n=$('#sn').value.trim(); if(!n)return; const {error}=await sb.from('subjects').insert({year:1,name:n}); if(error)alert(error.message); homeView();};
-window.delSubject=async(id)=>{ if(confirm('مسح المادة هيمسح كل اللي فيها. متأكد؟')){await sb.from('subjects').delete().eq('id',id); location.hash='#/';} };
+const ptsBox=st=>`<div class="pts"><div><b>${st.pts}</b>نقطة</div><div><b>${st.level}</b>المستوى</div><div><b>${st.lecDone}</b>محاضرة خلصتها</div></div>`;
+async function homeView(){
+  const st=await getStats();
+  shell(`<section class="hero"><h1>أهلًا ${esc((me.name||'').split(' ')[0])}</h1><p>مجتمع الكلية: كورسات بمحاضراتها، معامل افتراضية، مناقشات مع زمايلك، ومدرسين تقدر تراسلهم.</p></section>
+  ${ptsBox(st)}<h2 class="sec">ابدأ من هنا</h2><div class="feat">
+  <a class="sc" href="#/courses"><b>الكورسات</b><span class="m">اختار فرقتك وتخصصك وذاكر المحاضرات</span></a>
+  <a class="sc" href="#/labs"><b>المعامل الافتراضية</b><span class="m">جرّب بنفسك، معمل لكل مادة</span></a>
+  <a class="sc" href="#/discuss"><b>المناقشات</b><span class="m">اسأل وجاوب</span></a>
+  <a class="sc" href="#/teachers"><b>المدرسين</b><span class="m">راسل مدرس</span></a></div>`,'home');
+}
+async function coursesView(){
+  const {data}=await sb.from('subjects').select('*').order('name'); const all=data||[];
+  const specs=[...new Set(all.map(x=>x.specialty).filter(Boolean))];
+  const ad=me.role=='admin'; const f={y:me.study_year||'',sp:me.specialty||''};
+  shell(`<h2>الكورسات</h2><div class="card"><div class="row"><select id="cy" style="flex:1"><option value="">كل الفرق</option>${[1,2,3,4,5].map(y=>`<option value="${y}" ${f.y==y?'selected':''}>${YN[y]}</option>`).join('')}</select>
+  <select id="cs" style="flex:1"><option value="">كل التخصصات</option>${specs.map(x=>`<option ${f.sp==x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+  <button class="g s" id="cv">احفظ اختياري</button></div><div class="subj" id="cl"></div>
+  ${ad?`<div class="card"><b>إضافة مادة / كورس</b><input id="sn" placeholder="اسم المادة"><div class="row"><select id="ny" style="flex:1"><option value="">كل الفرق</option>${[1,2,3,4,5].map(y=>`<option value="${y}">${YN[y]}</option>`).join('')}</select><input id="nsp" style="flex:1" placeholder="التخصص (اختياري)"></div><button onclick="addSubject()">إضافة</button></div>`:''}`,'courses');
+  const draw=()=>{const y=$('#cy').value, sp=$('#cs').value; const l=all.filter(x=>(!y||!x.course_year||x.course_year==y)&&(!sp||!x.specialty||x.specialty==sp));
+    $('#cl').innerHTML=l.map(x=>`<a class="sc" href="#/subject/${x.id}"><span class="ic">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</span><b>${esc(x.name)}</b><span class="m">${x.course_year?YN[x.course_year]:'كل الفرق'}${x.specialty?' · '+esc(x.specialty):''}${x.app_url?' · معمل':''}</span></a>`).join('')||'<p class="m">مفيش كورسات للاختيار ده لسه.</p>';};
+  $('#cy').onchange=draw; $('#cs').onchange=draw; draw();
+  $('#cv').onclick=async()=>{const u={study_year:$('#cy').value?+$('#cy').value:null,specialty:$('#cs').value||null}; const {error}=await sb.from('profiles').update(u).eq('id',me.id); if(!error){Object.assign(me,u);$('#cv').textContent='اتحفظ ✔';}};
+}
+window.addSubject=async()=>{const n=$('#sn').value.trim(); if(!n)return; const {error}=await sb.from('subjects').insert({year:1,name:n,course_year:$('#ny').value?+$('#ny').value:null,specialty:$('#nsp').value.trim()||null}); if(error)alert(error.message); coursesView();};
+async function labsView(){
+  const {data}=await sb.from('subjects').select('*').not('app_url','is',null).order('name');
+  shell(`<h2>المعامل الافتراضية</h2><div class="subj">${(data||[]).map(x=>`<a class="sc" href="#/subject/${x.id}/app"><span class="ic">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</span><b>المعمل الافتراضي: ${esc(x.name)}</b><span class="m">افتح المعمل</span></a>`).join('')||'<p class="m">مفيش معامل لسه.</p>'}</div>`,'labs');
+}
+window.delSubject=async(id)=>{ if(confirm('مسح المادة هيمسح كل اللي فيها. متأكد؟')){await sb.from('subjects').delete().eq('id',id); location.hash='#/courses';} };
 window.setApp=async(id,cur)=>{ const u=prompt('رابط تطبيق السكاشن والمعمل لهذه المادة (سيبه فاضي للمسح):',cur||''); if(u===null)return; const v=u.trim(); if(v&&!/^https:\/\//.test(v))return alert('لازم الرابط يبدأ بـ https://');
   const {error}=await sb.from('subjects').update({app_url:v||null}).eq('id',id); if(error)alert(error.message); subjectView(id,'app'); };
 async function subjectView(id,tab){
   tab=tab||'lec';
   const {data:s}=await sb.from('subjects').select('*').eq('id',id).single(); if(!s) return homeView();
   const {data:ps}=await sb.from('posts').select('*').eq('subject_id',id).order('created_at',{ascending:false});
+  const {data:lpd}=await sb.from('lecture_progress').select('post_id'); window._done=new Set((lpd||[]).map(x=>x.post_id));
   const lec=(ps||[]).filter(p=>p.kind=='summary'), dis=(ps||[]).filter(p=>p.kind=='discussion'), ad=me.role=='admin';
   const tb=(k,t)=>`<a class="tab ${tab==k?'on':''}" href="#/subject/${id}/${k}">${t}</a>`;
   let body='';
@@ -147,11 +211,11 @@ async function subjectView(id,tab){
     if(ad) body+=`<button class="g s" onclick="setApp(${id},${JSON.stringify(s.app_url||'').replace(/"/g,'&quot;')})">ربط / تغيير تطبيق المادة</button>`; }
   else if(tab=='disc') body=`<a class="btn" href="#/upload/d/${id}">+ اسأل سؤال</a>`+(dis.map(postCard).join('')||'<p class="m">مفيش مناقشات لسه.</p>');
   else body=(ad?`<a class="btn" href="#/upload/l/${id}">+ إضافة محاضرة</a>`:'')+(lec.map(postCard).join('')||'<p class="m">مفيش محاضرات لسه.</p>');
-  shell(`<a href="#/">← المواد</a><section class="hero sm"><span class="ic big">${esc((s.name||'?').trim().charAt(0).toUpperCase())}</span><h1>${esc(s.name)}</h1></section>
+  shell(`<a href="#/courses">← الكورسات</a><section class="hero sm"><span class="ic big">${esc((s.name||'?').trim().charAt(0).toUpperCase())}</span><h1>${esc(s.name)}</h1></section>
   <div class="tabs">${tb('lec','المحاضرات')}${tb('app','السكاشن والمعمل')}${tb('disc','المناقشات')}</div>${body}
-  ${ad?`<p><button class="r s" onclick="delSubject(${id})">مسح المادة</button></p>`:''}`,'home');
+  ${ad?`<p><button class="r s" onclick="delSubject(${id})">مسح المادة</button></p>`:''}`,'courses');
 }
-const postCard=p=>`<div class="card"><a href="#/post/${p.id}" style="text-decoration:none;color:inherit"><b>${esc(p.title)}</b>
+const postCard=p=>`<div class="card"><a href="#/post/${p.id}" style="text-decoration:none;color:inherit"><b>${window._done&&p.kind=='summary'&&window._done.has(p.id)?'✔ ':''}${esc(p.title)}</b>
  ${p.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}<div class="m">${esc(p.author_name)} · ${new Date(p.created_at).toLocaleDateString('ar-EG')}</div></a></div>`;
 async function discussView(){
   const {data:subs}=await sb.from('subjects').select('*').order('name');
@@ -190,10 +254,12 @@ async function postView(id){
   shell(`<a href="#/subject/${p.subject_id}/${p.kind=='summary'?'lec':'disc'}">← المادة</a><div class="card"><h3>${esc(p.title)} ${p.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}</h3>
   <div class="m">${esc(p.author_name)} · ${p.kind=='summary'?'محاضرة':'مناقشة'}</div><p style="white-space:pre-wrap">${esc(p.body)}</p>${media(p.files)}
   ${(me.id==p.author_id||me.role=='admin')?`<button class="r s" onclick="delRow('posts',${id})">مسح</button>`:''}</div>
-  <h3>التعليقات</h3>${(cs||[]).map(c=>`<div class="card"><b>${esc(c.author_name)}</b> ${c.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}
+  ${p.kind=='summary'?'<div class="card" id="lp"></div>':''}<h3>التعليقات</h3>${(cs||[]).map(c=>`<div class="card"><b>${esc(c.author_name)}</b> ${c.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}
    <p style="white-space:pre-wrap">${esc(c.body)}</p>${media(c.files)}${(me.id==c.author_id||me.role=='admin')?`<button class="r s" onclick="delRow('comments',${c.id},${id})">مسح</button>`:''}</div>`).join('')||'<p class="m">مفيش تعليقات.</p>'}
   ${p.status=='approved'?`<div class="card"><textarea id="cb" rows="3" placeholder="اكتب ردك"></textarea><input id="cf" type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.ppt,.pptx,.txt">
   <p class="err" id="er"></p><button id="cg">رد</button></div>`:''}`);
+  if(p.kind=='summary'){ const {data:d}=await sb.from('lecture_progress').select('post_id').eq('post_id',id); let dn=!!(d&&d.length);
+    const dr=()=>{ $('#lp').innerHTML=dn?'<b>✔ خلصت المحاضرة دي</b> <button class="g s" id="lpb">إلغاء</button>':'<button id="lpb">✔ خلصت المحاضرة (+10 نقاط)</button>'; $('#lpb').onclick=async()=>{ if(dn) await sb.from('lecture_progress').delete().eq('post_id',id); else await sb.from('lecture_progress').insert({post_id:id}); dn=!dn; dr(); }; }; dr(); }
   const cg=$('#cg'); if(cg) cg.onclick=async()=>{ if(!$('#cb').value.trim()&&!$('#cf').files.length)return; cg.disabled=true;
     try{const files=await uploadFiles($('#cf').files); const {error}=await sb.from('comments').insert({post_id:id,body:$('#cb').value,files}); if(error)throw error;
       if(me.role!='admin')alert('التعليق هيظهر بعد موافقة مسؤول.'); postView(id);}catch(e){$('#er').textContent=e.message;cg.disabled=false;} };
@@ -213,33 +279,87 @@ async function adminView(){
    <div class="row"><button onclick="appr('comments',${c.id})">موافقة</button><button class="r" onclick="rej('comments',${c.id})">رفض ومسح</button></div></div>`).join('')}
   ${(pp||[]).length+(cc||[]).length?'':'<p class="m">مفيش حاجة مستنية.</p>'}
   ${(rr||[]).length?`<h3>طلبات نسيان الباسورد (${rr.length})</h3>${rr.map(r=>{const u=(us||[]).find(x=>x.student_id==r.student_id);return `<div class="card row"><div style="flex:1"><b>${esc(r.name)}</b><div class="m">ID: ${esc(r.student_id)} · ${esc(r.phone)}</div></div>${u?`<button onclick="setPw('${u.id}','${esc(u.name)}')">باسورد مؤقت</button>`:''}<button class=\"r s\" onclick=\"dismissReq(${r.id})\">تجاهل</button></div>`}).join('')}`:''}
+  <h3>رابط التبرعات (PayPal.me)</h3><div class="card"><input id="pl" dir="ltr" placeholder="https://paypal.me/yourname"><button onclick="savePl()">حفظ</button><p class="m" id="plm">لازم رابط PayPal.me بتاعك. من غيره زرار التبرع مش بيدفع.</p></div>
   <h3>كود مسؤول جديد</h3><div class="card"><button onclick="mkCode()">اعمل كود</button><div id="cd" style="font-size:22px;font-weight:700;margin:8px 0"></div>
   <p class="m">الكود بيشتغل مرة واحدة وبيتقفل لما حد يستخدمه. أكواد لسه ما استخدمتش: ${(codes||[]).length}</p></div>
-  <h3>الحسابات</h3>${(us||[]).map(u=>`<div class="card row"><div style="flex:1"><b>${esc(u.name)}</b> ${u.role=='admin'?'<span class="tag">مسؤول</span>':''}<div class="m">ID: ${esc(u.student_id)} · ${esc(u.phone)}</div></div>
-   ${u.id!=me.id?`<button class="s" onclick="setPw('${u.id}','${esc(u.name)}')">باسورد مؤقت</button><button class="r s" onclick="rmUser('${u.id}','${esc(u.name)}')">مسح الحساب</button>`:''}</div>`).join('')}`,'admin');
+  <h3>الحسابات</h3>${(us||[]).map(u=>`<div class="card row"><div style="flex:1"><b>${esc(u.name)}</b> ${u.role=='admin'?'<span class="tag">مسؤول</span>':u.is_teacher?'<span class="tag">مدرس</span>':''}<div class="m">ID: ${esc(u.student_id)} · ${esc(u.phone)}</div></div>
+   ${u.role!='admin'?`<button class="g s" onclick="setTeacher('${u.id}',${!u.is_teacher})">${u.is_teacher?'إلغاء مدرس':'تعيين مدرس'}</button>`:''}${u.id!=me.id?`<button class="s" onclick="setPw('${u.id}','${esc(u.name)}')">باسورد مؤقت</button><button class="r s" onclick="rmUser('${u.id}','${esc(u.name)}')">مسح الحساب</button>`:''}</div>`).join('')}`,'admin');
 }
 window.appr=async(t,id)=>{await sb.from(t).update({status:'approved'}).eq('id',id);adminView();};
 window.rej=async(t,id)=>{if(confirm('رفض ومسح؟')){await sb.from(t).delete().eq('id',id);adminView();}};
 window.mkCode=async()=>{const {data,error}=await sb.rpc('new_invite_code');$('#cd').textContent=error?error.message:data;};
+window.setTeacher=async(id,v)=>{const {error}=await sb.rpc('set_teacher',{uid:id,v}); if(error)alert(error.message); adminView();};
+window.savePl=async()=>{const v=$('#pl').value.trim(); if(!/^https:\/\/(www\.)?paypal\.me\/[A-Za-z0-9._-]+\/?$/.test(v)) return $('#plm').textContent='الرابط لازم يبقى https://paypal.me/اسمك'; const {error}=await sb.from('site_settings').upsert({key:'paypal_link',value:v}); $('#plm').textContent=error?error.message:'اتحفظ ✔';};
 window.dismissReq=async id=>{await sb.from('reset_requests').delete().eq('id',id); adminView();};
 window.setPw=async(id,n)=>{ if(!confirm('تعمل باسورد مؤقت لـ '+n+'؟ الباسورد القديم هيتلغي.'))return; const a='abcdefghjkmnpqrstuvwxyz23456789',b=crypto.getRandomValues(new Uint8Array(8)); const pw=[...b].map(x=>a[x%a.length]).join('');
   const {error}=await sb.rpc('admin_set_password',{uid:id,pw}); if(error)return alert(error.message); prompt('الباسورد المؤقت لـ '+n+' (ابعته له، وهيتطلب منه يغيره أول دخول):',pw); adminView(); };
 window.rmUser=async(id,n)=>{const why=prompt('سبب مسح حساب '+n+' (هيظهر له):'); if(why===null)return; if(!why.trim())return alert('لازم تكتب سبب');
   const {error}=await sb.rpc('remove_user',{uid:id,why:why.trim()}); if(error)alert(error.message); adminView();};
 async function profileView(){
-  const {data:mine}=await sb.from('posts').select('*').eq('author_id',me.id).order('created_at',{ascending:false});
-  shell(`<div class="card" style="text-align:center">${av(me,'big')}<h2>${esc(me.name)}</h2><div class="m">ID: ${esc(me.student_id)} · ${esc(me.phone)}</div>
-  <div class="tag">${me.role=='admin'?'مسؤول':'طالب'}</div><p><a class="btn" href="#/settings">تعديل</a></p></div><h3>منشوراتي</h3>${(mine||[]).map(postCard).join('')||'<p class="m">لسه ما نشرتش حاجة.</p>'}`);
+  const {data:mine}=await sb.from('posts').select('*').eq('author_id',me.id).order('created_at',{ascending:false}); const st=await getStats();
+  shell(`<div class="card" style="text-align:center">${av(me,'big')}<h2>${esc(me.name)}</h2><div class="m">ID: ${esc(me.student_id)} · ${esc(me.phone)}${me.email?' · '+esc(me.email):''}</div>
+  <div class="tag">${me.role=='admin'?'مسؤول':me.is_teacher?'مدرس':'طالب'}</div>${me.study_year?`<div class="m">${YN[me.study_year]}${me.specialty?' · '+esc(me.specialty):''}</div>`:''}${me.bio?`<p>${esc(me.bio)}</p>`:''}<p><a class="btn" href="#/settings">تعديل</a></p></div>
+  ${ptsBox(st)}<p><a class="btn o" href="#/progress">تفاصيل تقدمي</a></p><h3>منشوراتي</h3>${(mine||[]).map(postCard).join('')||'<p class="m">لسه ما نشرتش حاجة.</p>'}`,'settings');
+}
+async function progressView(){
+  const st=await getStats();
+  shell(`<h2>تقدمي</h2>${ptsBox(st)}<p class="m">النقاط: 10 لكل محاضرة بتخلصها، 5 لكل سؤال اتنشر، 2 لكل تعليق اتنشر. كل 50 نقطة بترفع مستواك.</p>
+  <h3>التقدم في الكورسات</h3>${st.per.map(x=>`<div class="card"><b>${esc(x.name)}</b> <span class="m">${x.done} من ${x.total} محاضرة</span><div class="bar"><i style="width:${x.total?Math.round(100*x.done/x.total):0}%"></i></div></div>`).join('')||'<p class="m">مفيش كورسات لسه.</p>'}`,'progress');
 }
 async function settingsView(){
-  shell(`${me.must_change?'<div class="card"><b style="color:var(--g2)">⚠️ دخلت بباسورد مؤقت. غيّره دلوقتي من تحت.</b></div>':''}<h2>الإعدادات</h2><div class="card"><div class="row">${av(me,'big')}<div style="flex:1"><b>الصورة الشخصية</b><input id="pf" type="file" accept="image/*"></div></div>
-  <input id="sn" value="${esc(me.name)}" placeholder="الاسم"><input id="sp" value="${esc(me.phone)}" placeholder="رقم التليفون">
+  shell(`${me.must_change?'<div class="card"><b style="color:var(--g2)">⚠️ دخلت بباسورد مؤقت. غيّره دلوقتي من تحت.</b></div>':''}<h2>حسابي</h2><div class="card"><div class="row">${av(me,'big')}<div style="flex:1"><b>الصورة الشخصية</b><input id="pf" type="file" accept="image/*"></div></div>
+  <input id="sn" value="${esc(me.name)}" placeholder="الاسم"><input id="sp" value="${esc(me.phone)}" placeholder="رقم التليفون"><input id="sg" dir="ltr" value="${esc(me.email||'')}" placeholder="Gmail">
+  <div class="row"><select id="sy" style="flex:1"><option value="">الفرقة</option>${[1,2,3,4,5].map(y=>`<option value="${y}" ${me.study_year==y?'selected':''}>${YN[y]}</option>`).join('')}</select><input id="ss" style="flex:1" value="${esc(me.specialty||'')}" placeholder="التخصص"></div>
+  ${me.is_teacher?`<textarea id="sb" rows="3" placeholder="نبذة عنك للطلاب">${esc(me.bio||'')}</textarea>`:''}
   <p class="err" id="er"></p><button id="sv">حفظ</button></div>
-  <div class="card"><b>تغيير الباسورد</b><input id="np" type="password" placeholder="باسورد جديد (6 حروف على الأقل)"><p class="err" id="er2"></p><button id="pw">تغيير</button></div>`);
-  $('#sv').onclick=async()=>{ $('#sv').disabled=true; try{ const upd={name:$('#sn').value.trim()||me.name,phone:$('#sp').value.trim()};
+  <div class="card"><b>تغيير الباسورد</b><input id="np" type="password" placeholder="باسورد جديد (6 حروف على الأقل)"><p class="err" id="er2"></p><button id="pw">تغيير</button></div>`,'settings');
+  $('#sv').onclick=async()=>{ $('#sv').disabled=true; try{ const g=$('#sg').value.trim().toLowerCase(); if(g&&!/^[^\s@]+@gmail\.com$/.test(g)) throw new Error('اكتب Gmail صح');
+    const upd={name:$('#sn').value.trim()||me.name,phone:$('#sp').value.trim(),email:g||null,study_year:$('#sy').value?+$('#sy').value:null,specialty:$('#ss').value.trim()||null}; if(me.is_teacher)upd.bio=$('#sb').value.trim();
     if($('#pf').files.length){ const f=$('#pf').files[0]; if(f.size>5*1024*1024) throw new Error('الصورة أكبر من 5 ميجا'); const [u]=await uploadFiles([f]); upd.avatar_url=u.url; }
     const {error}=await sb.from('profiles').update(upd).eq('id',me.id); if(error)throw error; Object.assign(me,upd); location.hash='#/profile'; }catch(e){$('#er').textContent=e.message;$('#sv').disabled=false;} };
-  $('#pw').onclick=async()=>{ const p=$('#np').value; if(p.length<6)return $('#er2').textContent='6 حروف على الأقل'; const {error}=await sb.auth.updateUser({password:p}); if(!error&&me.must_change){await sb.from('profiles').update({must_change:false}).eq('id',me.id); me.must_change=false;} $('#er2').textContent=error?error.message:'اتغير ✔'; };
+  $('#pw').onclick=async()=>{ const p=$('#np').value; if(p.length<6)return $('#er2').textContent='6 حروف على الأقل'; const {error}=await sb.auth.updateUser({password:p});
+    if(!error&&me.must_change){await sb.from('profiles').update({must_change:false}).eq('id',me.id); me.must_change=false;} $('#er2').textContent=error?error.message:'اتغير ✔'; };
 }
+
+// ---------- teachers / messages / search / donate ----------
+async function teachersView(){
+  const {data}=await sb.rpc('list_teachers');
+  shell(`<h2>المدرسين</h2>${(data||[]).filter(t=>t.id!=me.id).map(t=>`<div class="card row">${av(t)}<div style="flex:1"><b>${esc(t.name)}</b>${t.specialty?` <span class="tag">${esc(t.specialty)}</span>`:''}<div class="m">${esc(t.bio||'')}</div></div><a class="btn" href="#/chat/${t.id}">راسله</a></div>`).join('')||'<p class="m">مفيش مدرسين مسجلين لسه.</p>'}`,'teachers');
+}
+async function inboxView(){
+  const {data}=await sb.from('messages').select('*').order('created_at',{ascending:false}).limit(200); const th={};
+  (data||[]).forEach(m=>{const o=m.from_id==me.id?m.to_id:m.from_id; const n=m.from_id==me.id?m.to_name:m.from_name; if(!th[o])th[o]={id:o,name:n,last:m,un:0}; if(m.to_id==me.id&&!m.read)th[o].un++;});
+  shell(`<h2>الرسائل</h2>${Object.values(th).map(t=>`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/chat/${t.id}"><b>${esc(t.name||'')}</b>${t.un?` <span class="tag pend">${t.un} جديد</span>`:''}<div class="m">${esc((t.last.body||'').slice(0,80))}</div></a>`).join('')||'<p class="m">مفيش رسائل. ابعت لمدرس من صفحة المدرسين.</p>'}`,'inbox');
+}
+async function chatView(uid){
+  const {data}=await sb.from('messages').select('*').or(`and(from_id.eq.${me.id},to_id.eq.${uid}),and(from_id.eq.${uid},to_id.eq.${me.id})`).order('created_at');
+  let name=''; (data||[]).forEach(m=>{name=m.from_id==uid?m.from_name:m.to_name;});
+  if(!name){const {data:t}=await sb.rpc('list_teachers'); const x=(t||[]).find(v=>v.id==uid); name=x?x.name:'';}
+  shell(`<a href="#/inbox">← الرسائل</a><h2>${esc(name)}</h2><div>${(data||[]).map(m=>`<div class="msg ${m.from_id==me.id?'me':'th'}">${esc(m.body)}</div>`).join('')||'<p class="m">ابدأ المحادثة.</p>'}</div>
+  <div class="card"><textarea id="mb" rows="3" maxlength="2000" placeholder="اكتب رسالتك (مثلًا: طلب تدريس)"></textarea><p class="err" id="er"></p><button id="ms">إرسال</button></div>`,'inbox');
+  const un=(data||[]).filter(m=>m.to_id==me.id&&!m.read).map(m=>m.id); if(un.length) sb.from('messages').update({read:true}).in('id',un);
+  $('#ms').onclick=async()=>{const b=$('#mb').value.trim(); if(!b)return; $('#ms').disabled=true; const {error}=await sb.from('messages').insert({to_id:uid,body:b}); if(error){$('#er').textContent='مش قادر تبعت لمستخدم ده.';$('#ms').disabled=false;return;} chatView(uid);};
+}
+async function searchView(q){
+  const t=q.replace(/[%,()]/g,' ').trim();
+  const [a,b]=t?await Promise.all([sb.from('subjects').select('*').ilike('name','%'+t+'%').limit(20),sb.from('posts').select('*').ilike('title','%'+t+'%').limit(30)]):[{data:[]},{data:[]}];
+  shell(`<h2>بحث: ${esc(q)}</h2><h3>الكورسات</h3>${(a.data||[]).map(x=>`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/subject/${x.id}"><b>${esc(x.name)}</b></a>`).join('')||'<p class="m">مفيش.</p>'}
+  <h3>المحاضرات والمناقشات</h3>${(b.data||[]).map(postCard).join('')||'<p class="m">مفيش.</p>'}`,'');
+}
+async function donateView(){
+  const {data}=await sb.from('site_settings').select('*').eq('key','paypal_link').maybeSingle(); const link=data&&data.value;
+  const inner=`<h2>تبرع للموقع</h2><div class="card"><p>التبرع بيساعد على استمرار الموقع وإضافة كورسات ومعامل جديدة. اختار المبلغ بالدولار.</p>
+  <div class="chips" id="ch">${[5,10,25,50,100].map(v=>`<button data-v="${v}">$${v}</button>`).join('')}</div><input id="am" type="number" min="1" step="1" placeholder="مبلغ تاني بالدولار">
+  <div class="chips" id="mt"><button data-m="paypal" class="on">PayPal</button><button data-m="visa">Visa</button></div><p class="err" id="er"></p><button id="dn">متابعة</button></div>`;
+  if(me) shell(inner,''); else pubShell(inner);
+  $('#ch').onclick=e=>{const v=e.target.dataset.v; if(v){$('#am').value=v; [...$('#ch').children].forEach(c=>c.classList.toggle('on',c==e.target));}};
+  let m='paypal'; $('#mt').onclick=e=>{if(e.target.dataset.m){m=e.target.dataset.m;[...$('#mt').children].forEach(c=>c.classList.toggle('on',c==e.target));}};
+  $('#dn').onclick=()=>{const a=Math.floor(+$('#am').value); if(!(a>=1)) return $('#er').textContent='اختار مبلغ';
+    if(m=='visa') return $('#er').textContent='الدفع بالفيزا لسه ما اتفعلش. دلوقتي التبرع عن طريق PayPal.';
+    if(!link) return $('#er').textContent='التبرع لسه ما اتفعلش. هيشتغل أول ما المسؤول يضيف رابط PayPal.';
+    window.open(link.replace(/\/$/,'')+'/'+a+'USD','_blank','noopener'); };
+}
+
+window.onhashchange=()=>{ if(me) route(); else pubRoute(); };
 boot();
 </script></body></html>
