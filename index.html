@@ -57,7 +57,7 @@ a.btn.o{background:transparent;color:var(--g2);border:1px solid var(--g)}
 <script>
 // ===== CONFIG: filled after the Supabase project is created =====
 const SUPABASE_URL = "https://eqccpuiyzvkodoktzepo.supabase.co", SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVxY2NwdWl5enZrb2Rva3R6ZXBvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxOTUzMjcsImV4cCI6MjExMTc3MTMyN30.0IzVCDQ9QSP3DpQepDRWVbVxAvbNtGVGdgLJCRHnUyQ";
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{flowType:'pkce'}});
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const emailOf = id => id.trim().toLowerCase().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[^a-z0-9]/g,'') + '@students.college.app';
@@ -71,12 +71,27 @@ async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ me=null; return pubRoute(); }
   const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
-  if(!data){ await sb.auth.signOut(); return authView('الحساب ده اتمسح.'); }
+  if(!data){ if(session.user.app_metadata&&session.user.app_metadata.provider=='google') return completeView(session.user); await sb.auth.signOut(); return authView('الحساب ده اتمسح.'); }
   me = data; await loadNotifs();
   sb.channel('n').on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+me.id},p=>{
     notifs.unshift(p.new); drawBell(); if(window.Notification && Notification.permission==='granted') new Notification('مجتمع الكلية',{body:p.new.text}); }).subscribe();
   if(window.Notification && Notification.permission==='default') Notification.requestPermission();
   if(me.must_change) location.hash='#/settings'; route();
+}
+function completeView(u){
+  const gn=(u.user_metadata&&(u.user_metadata.full_name||u.user_metadata.name))||'';
+  pubShell(`<div class="card" style="max-width:420px;margin:20px auto"><h2>كمّل بياناتك</h2><p class="m">دخلت بـ ${esc(u.email)}. محتاجين كام بيان عشان الحساب يكتمل.</p>
+  <input id="nm" placeholder="الاسم" value="${esc(gn)}"><input id="sid" placeholder="ID الجامعة" inputmode="numeric"><input id="ph" placeholder="رقم التليفون" inputmode="tel">
+  <p class="err" id="er"></p><button id="go">تمام</button><button class="g" id="lo">خروج</button></div>`);
+  $('#lo').onclick=async()=>{await sb.auth.signOut();location.hash='#/login';location.reload();};
+  $('#go').onclick=async()=>{ const nm=$('#nm').value.trim(), sid=$('#sid').value.trim(), ph=$('#ph').value.trim(); const er=m=>$('#er').textContent=m;
+    if(!nm||!sid||!ph) return er('كمّل كل البيانات');
+    if(emailOf(sid).startsWith('@')) return er('الـ ID لازم يكون فيه أرقام أو حروف إنجليزي');
+    if(ph.replace(/\D/g,'').length<8) return er('رقم التليفون مش صح');
+    $('#go').disabled=true;
+    const {error}=await sb.rpc('complete_google_profile',{p_sid:sid,p_name:nm,p_phone:ph});
+    if(error){ $('#go').disabled=false; return er(/SID_TAKEN/.test(error.message)?'الـ ID ده متسجل قبل كده':error.message); }
+    location.hash='#/'; boot(); };
 }
 async function loadNotifs(){ const {data}=await sb.from('notifications').select('*').order('created_at',{ascending:false}).limit(50); notifs=data||[]; }
 function drawBell(){ const n=notifs.filter(x=>!x.read).length; const b=$('#bell'); if(b) b.innerHTML='🔔'+(n?`<i>${n}</i>`:''); }
@@ -107,6 +122,7 @@ function authView(msg='', mode='login'){
   ${su?'<input id="ph" placeholder="رقم التليفون" inputmode="tel"><input id="code" placeholder="كود المسؤول (لو معاك، وإلا سيبه فاضي)">':''}
   <p class="err" id="er">${esc(msg)}</p>
   <button id="go">${su?'إنشاء الحساب':'دخول'}</button>
+  <button class="g" id="gg" type="button">المتابعة بحساب Google</button>
   <button class="g" id="sw">${su?'عندي حساب':'حساب جديد'}</button>${su?'':'<button class="g" id="fg">نسيت الباسورد؟</button>'}</div>`);
   let VM=false, CP='';
   if(su){ sb.from('site_settings').select('*').in('key',['verify_gmail','contact_phone']).then(({data})=>{ (data||[]).forEach(x=>{ if(x.key=='verify_gmail')VM=x.value=='on'; if(x.key=='contact_phone')CP=x.value; });
@@ -115,6 +131,7 @@ function authView(msg='', mode='login'){
       const {error}=await sb.auth.signInWithOtp({email:gm,options:{shouldCreateUser:true}}); $('#vs').disabled=false;
       if(error){ $('#fb').style.display='block'; $('#vm').textContent=''; } else { $('#er').textContent=''; $('#vm').textContent='اتبعت كود على '+gm+'. اكتبه فوق (لو ما وصلش دوس تاني بعد دقيقة).'; } }; }); }
   if(!su) $('#fg').onclick=async()=>{ const sid=$('#sid').value.trim(); if(!sid) return $('#er').textContent='اكتب الـ ID الأول وبعدين دوس نسيت الباسورد'; await sb.rpc('request_reset',{sid}); $('#er').style.color='#7ddc8a'; $('#er').textContent='اتبعت طلب للمسؤولين. هيكلموك على رقم التليفون ويدوك باسورد مؤقت، وهتغيره أول ما تدخل.'; };
+  $('#gg').onclick=async()=>{ const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}}); if(error) $('#er').textContent='تسجيل Google مش شغال دلوقتي: '+error.message; };
   $('#sw').onclick = () => { location.hash = su?'#/login':'#/signup'; };
   $('#go').onclick = async () => {
     const sid=$('#sid').value.trim(), pw=$('#pw').value; const er=m=>$('#er').textContent=m;
