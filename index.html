@@ -236,12 +236,36 @@ async function subjectView(id,tab){
   let body='';
   if(tab=='app'){ body=s.app_url?`<div class="appbar"><span class="m">السكاشن والمعمل والألعاب</span><a class="btn s" href="${esc(s.app_url)}" target="_blank">فتح في صفحة كاملة</a></div><iframe class="appf" src="${esc(s.app_url)}" allow="fullscreen" allowfullscreen></iframe>`:'<div class="card"><p class="m">السكاشن والمعمل لسه ما اتضافوش للمادة دي.</p></div>';
     if(ad) body+=`<button class="g s" onclick="setApp(${id},${JSON.stringify(s.app_url||'').replace(/"/g,'&quot;')})">ربط / تغيير تطبيق المادة</button>`; }
+  else if(tab=='exp') body='<div id="ex"></div>';
   else if(tab=='disc') body=`<a class="btn" href="#/upload/d/${id}">+ اسأل سؤال</a>`+(dis.map(postCard).join('')||'<p class="m">مفيش مناقشات لسه.</p>');
   else body=(ad?`<a class="btn" href="#/upload/l/${id}">+ إضافة محاضرة</a>`:'')+(lec.map(postCard).join('')||'<p class="m">مفيش محاضرات لسه.</p>');
   shell(`<a href="#/courses">← الكورسات</a><section class="hero sm"><span class="ic big">${esc((s.name||'?').trim().charAt(0).toUpperCase())}</span><h1>${esc(s.name)}</h1></section>
-  <div class="tabs">${tb('lec','المحاضرات')}${tb('app','السكاشن والمعمل')}${tb('disc','المناقشات')}</div>${body}
+  <div class="tabs">${tb('lec','المحاضرات')}${tb('exp','الشرح')}${tb('disc','المناقشات')}</div>${body}
   ${ad?`<p><button class="r s" onclick="delSubject(${id})">مسح المادة</button></p>`:''}`,'courses');
+  if(tab=='exp') expView(id,lec,ad);
 }
+async function expView(sid,lec,ad){
+  const box=$('#ex'); if(!box) return;
+  const {data}=await sb.from('explanations').select('*').eq('subject_id',sid).order('position').order('id');
+  const ex=data||[], M={}; const lecs=[...lec].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  const item=(key,title,m)=>{M[key]=m; return `<div class="card"><button class="g s" data-t="${key}" style="width:100%;text-align:start;font-size:15px">${esc(title)}</button><div class="xb" id="xb${key}" style="display:none;margin-top:10px"></div></div>`;};
+  const L=lecs.map((p,i)=>item('l'+p.id,'ملخص المحاضرة '+(i+1)+': '+p.title,{kind:'lecture',pid:p.id,title:p.title,e:ex.find(x=>x.kind=='lecture'&&x.post_id==p.id)})).join('');
+  const S=ex.filter(x=>x.kind=='section').map(e=>item('s'+e.id,e.title,{kind:'section',title:e.title,e})).join('');
+  box.innerHTML=`<h3 class="sec">ملخصات المحاضرات</h3>${L||'<p class="m">مفيش محاضرات لسه.</p>'}
+  <h3 class="sec">تلخيص السكاشن</h3><p class="m">شرح نظري بس.</p>${ad?'<p><button class="g s" data-n="1">+ إضافة جزء</button></p><div id="nw"></div>':''}${S||'<p class="m">لسه ما اتضافش تلخيص للسكاشن.</p>'}`;
+  const view=key=>{const m=M[key],e=m.e; $('#xb'+key).innerHTML=(e&&e.body?`<div style="white-space:pre-wrap;line-height:1.8">${esc(e.body)}</div>`:'<p class="m">الملخص لسه ما اتضافش.</p>')+`<div class="row" style="margin-top:10px">${ad?`<button class="g s" data-e="${key}">${e?'تعديل':'إضافة ملخص'}</button>`:''}${ad&&e&&m.kind=='section'?`<button class="r s" data-d="${e.id}">مسح</button>`:''}<button class="s" data-t="${key}">إخفاء</button></div>`;};
+  const edit=key=>{const m=M[key],xb=$('#xb'+key); xb.style.display='block'; xb.innerHTML=(m.kind=='section'?'<input class="et" placeholder="عنوان الجزء">':'')+`<textarea class="eb" rows="8" placeholder="اكتب الشرح هنا"></textarea><p class="err"></p><div class="row"><button class="s" data-s="${key}">حفظ</button><button class="g s" data-t="${key}">إلغاء</button></div>`; if(m.kind=='section') xb.querySelector('.et').value=m.e?m.e.title:''; xb.querySelector('.eb').value=m.e?(m.e.body||''):'';};
+  box.onclick=async ev=>{const b=ev.target.closest('button'); if(!b) return; const d=b.dataset;
+    if(d.t){const xb=$('#xb'+d.t); if(xb.style.display=='none'){view(d.t); xb.style.display='block';} else {xb.style.display='none'; if(d.t=='n') $('#nw').innerHTML='';}}
+    else if(d.n){M.n={kind:'section',title:''}; $('#nw').innerHTML='<div class="card"><div class="xb" id="xbn"></div></div>'; edit('n');}
+    else if(d.e) edit(d.e);
+    else if(d.d){ if(!confirm('تمسح الجزء ده؟')) return; await sb.from('explanations').delete().eq('id',d.d); expView(sid,lec,ad); }
+    else if(d.s){ const m=M[d.s], xb=$('#xb'+d.s); const body=xb.querySelector('.eb').value.trim(); const title=m.kind=='section'?xb.querySelector('.et').value.trim():m.title;
+      if(!title||!body) return xb.querySelector('.err').textContent='اكتب العنوان والشرح';
+      const r=m.e?await sb.from('explanations').update({title,body}).eq('id',m.e.id):await sb.from('explanations').insert({subject_id:sid,kind:m.kind,post_id:m.pid||null,title,body});
+      if(r.error) return xb.querySelector('.err').textContent=r.error.message; expView(sid,lec,ad); } };
+}
+
 const postCard=p=>`<div class="card"><a href="#/post/${p.id}" style="text-decoration:none;color:inherit"><b>${window._done&&p.kind=='summary'&&window._done.has(p.id)?'✔ ':''}${esc(p.title)}</b>
  ${p.status=='pending'?'<span class="tag pend">في انتظار المراجعة</span>':''}<div class="m">${esc(p.author_name)} · ${new Date(p.created_at).toLocaleDateString('ar-EG')}</div></a></div>`;
 async function discussView(){
