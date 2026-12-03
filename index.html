@@ -201,7 +201,7 @@ async function homeView(){
   const st=await getStats();
   shell(`<section class="hero"><h1>أهلًا ${esc((me.name||'').split(' ')[0])}</h1><p>مجتمع الكلية: كورسات بمحاضراتها، معامل افتراضية، مناقشات مع زمايلك، ومدرسين تقدر تراسلهم.</p></section>
   ${ptsBox(st)}<h2 class="sec">ابدأ من هنا</h2><div class="feat">
-  <a class="sc" href="#/courses"><b>الكورسات</b><span class="m">اختار فرقتك وتخصصك وذاكر المحاضرات</span></a>
+  <a class="sc" href="#/courses"><b>الكورسات</b><span class="m">اختار تخصصك وذاكر المحاضرات</span></a>
   <a class="sc" href="#/labs"><b>المعامل الافتراضية</b><span class="m">جرّب بنفسك، معمل لكل مادة</span></a>
   <a class="sc" href="#/discuss"><b>المناقشات</b><span class="m">اسأل وجاوب</span></a>
   <a class="sc" href="#/teachers"><b>المدرسين</b><span class="m">راسل مدرس</span></a></div>`,'home');
@@ -210,16 +210,15 @@ async function coursesView(){
   const {data}=await sb.from('subjects').select('*').order('name'); const all=data||[];
   const specs=[...new Set(all.map(x=>x.specialty).filter(Boolean))];
   const ad=me.role=='admin'; const f={y:me.study_year||'',sp:me.specialty||''};
-  shell(`<h2>الكورسات</h2><div class="card"><div class="row"><select id="cy" style="flex:1"><option value="">كل الفرق</option>${[1,2,3,4,5].map(y=>`<option value="${y}" ${f.y==y?'selected':''}>${YN[y]}</option>`).join('')}</select>
-  <select id="cs" style="flex:1"><option value="">كل التخصصات</option>${specs.map(x=>`<option ${f.sp==x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+  shell(`<h2>الكورسات</h2><div class="card"><div class="row"><select id="cs" style="flex:1"><option value="">كل التخصصات</option>${specs.map(x=>`<option ${f.sp==x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
   <button class="g s" id="cv">احفظ اختياري</button></div><div class="subj" id="cl"></div>
-  ${ad?`<div class="card"><b>إضافة مادة / كورس</b><input id="sn" placeholder="اسم المادة"><div class="row"><select id="ny" style="flex:1"><option value="">كل الفرق</option>${[1,2,3,4,5].map(y=>`<option value="${y}">${YN[y]}</option>`).join('')}</select><input id="nsp" style="flex:1" placeholder="التخصص (اختياري)"></div><button onclick="addSubject()">إضافة</button></div>`:''}`,'courses');
-  const draw=()=>{const y=$('#cy').value, sp=$('#cs').value; const l=all.filter(x=>(!y||!x.course_year||x.course_year==y)&&(!sp||!x.specialty||x.specialty==sp));
-    $('#cl').innerHTML=l.map(x=>`<a class="sc" href="#/subject/${x.id}"><span class="ic">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</span><b>${esc(x.name)}</b><span class="m">${x.course_year?YN[x.course_year]:'كل الفرق'}${x.specialty?' · '+esc(x.specialty):''}${x.app_url?' · معمل':''}</span></a>`).join('')||'<p class="m">مفيش كورسات للاختيار ده لسه.</p>';};
-  $('#cy').onchange=draw; $('#cs').onchange=draw; draw();
-  $('#cv').onclick=async()=>{const u={study_year:$('#cy').value?+$('#cy').value:null,specialty:$('#cs').value||null}; const {error}=await sb.from('profiles').update(u).eq('id',me.id); if(!error){Object.assign(me,u);$('#cv').textContent='اتحفظ ✔';}};
+  ${ad?`<div class="card"><b>إضافة مادة / كورس</b><input id="sn" placeholder="اسم المادة"><div class="row"><input id="nsp" style="flex:1" placeholder="التخصص (اختياري)"></div><button onclick="addSubject()">إضافة</button></div>`:''}`,'courses');
+  const draw=()=>{const y=f.y, sp=$('#cs').value; const l=all.filter(x=>(!y||!x.course_year||x.course_year==y)&&(!sp||!x.specialty||x.specialty==sp));
+    $('#cl').innerHTML=l.map(x=>`<a class="sc" href="#/subject/${x.id}"><span class="ic">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</span><b>${esc(x.name)}</b></a>`).join('')||'<p class="m">مفيش كورسات للاختيار ده لسه.</p>';};
+  $('#cs').onchange=draw; draw();
+  $('#cv').onclick=async()=>{const u={specialty:$('#cs').value||null}; const {error}=await sb.from('profiles').update(u).eq('id',me.id); if(!error){Object.assign(me,u);$('#cv').textContent='اتحفظ ✔';}};
 }
-window.addSubject=async()=>{const n=$('#sn').value.trim(); if(!n)return; const {error}=await sb.from('subjects').insert({year:1,name:n,course_year:$('#ny').value?+$('#ny').value:null,specialty:$('#nsp').value.trim()||null}); if(error)alert(error.message); coursesView();};
+window.addSubject=async()=>{const n=$('#sn').value.trim(); if(!n)return; const {error}=await sb.from('subjects').insert({year:1,name:n,course_year:null,specialty:$('#nsp').value.trim()||null}); if(error)alert(error.message); coursesView();};
 async function labsView(){
   const {data}=await sb.from('subjects').select('*').not('app_url','is',null).order('name');
   shell(`<h2>المعامل الافتراضية</h2><div class="subj">${(data||[]).map(x=>`<a class="sc" href="#/subject/${x.id}/app"><span class="ic">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</span><b>المعمل الافتراضي: ${esc(x.name)}</b><span class="m">افتح المعمل</span></a>`).join('')||'<p class="m">مفيش معامل لسه.</p>'}</div>`,'labs');
